@@ -48,10 +48,11 @@ The person you work for owns their PC, game install and mod. Nothing you do may 
 
 ## Untested here
 
-Vertex-level navmesh editing stays in the CK UI (menu operations and exterior cell loading work); MO2; setting a
-STAT model through an xEdit spec (`Model can not be edited` - attach custom meshes with the CK or an override). BSA
-read/write, NIF texture retargeting and DDS mip stripping work. In game, use SkyLink AI's MCP server (README:
-In-game testing); `ack game` is the fallback. Treat a first run as an experiment: read every output.
+Vertex-level navmesh editing stays in the CK UI (menu operations and exterior cell loading work); MO2; quest stage/
+objective arrays and Papyrus fragments (VMAD) have no high-level spec op. BSA read/write, Texconv DDS encoding, NIF
+texture retargeting, DDS mip stripping, `MODL` on new records and nested `new | SIG | EDID | PARENT` work. In game,
+use SkyLink AI's MCP server (README: In-game testing); `ack game` is the fallback. Treat a first run as an experiment:
+read every output.
 
 ## When something fails
 

@@ -101,3 +101,30 @@ class DdsTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def make_png(w=8, h=8, color=(200, 20, 20)):
+    import zlib
+    raw = b''.join(b'\x00' + bytes(color) * w for _ in range(h))
+
+    def chunk(t, d):
+        c = t + d
+        return struct.pack('>I', len(d)) + c + struct.pack('>I', zlib.crc32(c) & 0xffffffff)
+    return (b'\x89PNG\r\n\x1a\n'
+            + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+class TexconvTest(unittest.TestCase):
+    def test_convert_png_to_bc1(self):
+        try:
+            asset.texconv()
+        except ValueError:
+            self.skipTest('Texconv not installed')
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'red.png'
+            src.write_bytes(make_png())
+            out = Path(tmp) / 'red.dds'
+            result = asset.convert_dds(src, out, 'BC1_UNORM', mips=1)
+            self.assertEqual((result.width, result.height, result.mipmaps), (8, 8, 1))
+            self.assertEqual(out.read_bytes()[:4], b'DDS ')

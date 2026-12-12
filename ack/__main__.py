@@ -296,6 +296,9 @@ def cmd_asset(a):
         elif a.action == 'dds-mips':
             result = asset.strip_mips(p, a.out, a.keep)
             print(f'{a.out}: {result.summary()}')
+        elif a.action == 'dds':
+            result = asset.convert_dds(p, a.out, a.format, a.mips, a.srgb, a.texconv)
+            print(f'{a.out}: {result.summary()}')
         else:
             print(asset.info(p))
     except (OSError, ValueError, IndexError, nif.NifError) as e:
@@ -592,6 +595,14 @@ def build_parser() -> argparse.ArgumentParser:
     dm.add_argument('--keep', type=int, required=True, metavar='N', help='mip levels to keep (1 = base only)')
     dm.add_argument('--out', required=True, metavar='FILE', help='output DDS (the source is never overwritten)')
     dm.set_defaults(func=cmd_asset)
+    dc = ast.add_parser('dds', help='encode PNG/TGA/DDS to DDS with Texconv')
+    dc.add_argument('file')
+    dc.add_argument('--out', required=True, metavar='FILE', help='output DDS')
+    dc.add_argument('--format', default='BC7_UNORM', help='Texconv format (BC1_UNORM, BC3_UNORM, BC5_UNORM, ...)')
+    dc.add_argument('--mips', type=int, help='mip levels to generate (default: Texconv decides)')
+    dc.add_argument('--srgb', action='store_true', help='treat input as sRGB (colour maps)')
+    dc.add_argument('--texconv', help='path to Texconv.exe')
+    dc.set_defaults(func=cmd_asset)
 
     t = sub.add_parser('test', help='run a scenario: xEdit build, CK navmesh/save, live game assertions via SkyLink')
     t.add_argument('scenario', help='.toml (Python 3.11+) or .json scenario')

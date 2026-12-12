@@ -292,17 +292,30 @@ begin
   log.Add('override ' + src + ' (' + IntToHex(FormID(r), 8) + ')');
 end;
 
-procedure OpNew(sig, edid: string);
+procedure OpNew(sig, edid, parent: string);
 var
   g, r: IInterface;
 begin
   made.Add(edid);
   if Assigned(FindInFile(cur, edid)) then
     Exit;
-  g := GroupBySignature(cur, sig);
-  if not Assigned(g) then
-    g := Add(cur, sig, True);
-  r := Add(g, sig, True);
+  if parent <> '' then begin
+    // Nested records (INFO under DIAL, ...) live in a child group of their parent, not in a top-level group.
+    r := Rec(parent);
+    if not Assigned(r) then begin
+      Err('cannot create ' + edid + ': parent ' + parent + ' not found');
+      Exit;
+    end;
+    g := ChildGroup(InCur(r));
+    if not Assigned(g) then
+      g := Add(InCur(r), sig, True);
+    r := Add(g, sig, True);
+  end else begin
+    g := GroupBySignature(cur, sig);
+    if not Assigned(g) then
+      g := Add(cur, sig, True);
+    r := Add(g, sig, True);
+  end;
   SetEditorID(r, edid);
   Remember(edid, r);
   log.Add('new ' + sig + ' ' + edid);
@@ -316,7 +329,14 @@ begin
   if not Assigned(r) then
     Exit;
   r := InCur(r);
-  e := Ensure(r, path);
+  // A record's model is a struct named Model; its MODL child is the file name. Addressing MODL at the top
+  // level resolves to the struct, whose value xEdit refuses to edit, so create/reach the child instead.
+  if path = 'MODL' then begin
+    e := Ensure(r, 'Model\MODL');
+    if not Assigned(e) then
+      e := Ensure(r, path);
+  end else
+    e := Ensure(r, path);
   if not Assigned(e) then begin
     Err('cannot create ' + edid + ' \ ' + path);
     Exit;
@@ -775,7 +795,7 @@ begin
     else if op = 'header' then OpHeader(Field(line, 1), Field(line, 2))
     else if op = 'copy' then OpCopy(Field(line, 1), Field(line, 2))
     else if op = 'override' then OpOverride(Field(line, 1))
-    else if op = 'new' then OpNew(Field(line, 1), Field(line, 2))
+    else if op = 'new' then OpNew(Field(line, 1), Field(line, 2), Field(line, 3))
     else if op = 'set' then OpSet(Field(line, 1), Field(line, 2), Field(line, 3))
     else if op = 'remove' then OpRemove(Field(line, 1), Field(line, 2))
     else if op = 'ref' then OpRef(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))

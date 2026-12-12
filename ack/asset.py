@@ -113,3 +113,48 @@ def strip_mips(path: str | Path, out: str | Path, keep: int) -> DDS:
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(bytes(header) + payload)
     return DDS(parsed.width, parsed.height, keep, parsed.fourcc, parsed.depth)
+
+
+TEXCONV = ('Texconv.exe', 'Texconvx64.exe', 'texconv.exe')
+
+
+def texconv(explicit: str | Path | None = None, near: str | Path | None = None) -> Path:
+    """Texconv ships with xEdit's Edit Scripts folder; accept any copy next to it or beside the source file."""
+    from . import config
+    cfg = config.load()
+    candidates = [Path(explicit)] if explicit else []
+    for base, sub in ((cfg.xedit_exe.parent, 'Edit Scripts'), (cfg.xedit_exe.parent, '')):
+        candidates += [base / sub / name for name in TEXCONV]
+    if near:
+        candidates += [Path(near) / name for name in TEXCONV]
+    for p in candidates:
+        if p.exists():
+            return p
+    raise ValueError('Texconv.exe not found next to the xEdit exe (pass --texconv)')
+
+
+def convert_dds(src: str | Path, out: str | Path, fmt: str = 'BC7_UNORM', mips: int | None = None,
+                srgb: bool = False, exe: str | Path | None = None) -> DDS:
+    """Encode PNG/TGA/DDS to a DDS with Texconv. `mips` = levels to generate (None keeps Texconv's default)."""
+    import shutil
+    import subprocess
+    src, out = Path(src), Path(out)
+    if src.resolve() == out.resolve():
+        raise ValueError('refusing to overwrite the source image; pass a different --out')
+    tool = texconv(exe, src.parent)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    args = [str(tool), '-f', fmt, '-y', '-o', str(out.parent)]
+    if mips is not None:
+        args += ['-m', str(mips)]
+    if srgb:
+        args.append('-srgb')
+    args.append(str(src))
+    r = subprocess.run(args, capture_output=True, text=True, errors='replace')
+    if r.returncode != 0:
+        raise ValueError((r.stdout + r.stderr).strip()[-500:])
+    produced = out.parent / (src.stem + '.dds')
+    if produced.exists() and produced.resolve() != out.resolve():
+        shutil.move(str(produced), str(out))
+    if not out.exists():
+        raise ValueError(f'Texconv produced no {out.name}')
+    return dds(out)

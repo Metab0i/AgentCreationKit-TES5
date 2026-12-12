@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0
+
+- DDS creation: `ack asset dds FILE --out OUT [--format BC7_UNORM] [--mips N] [--srgb]` wraps Texconv (found next to
+  the xEdit exe). Verified by overriding cell textures with an encoded BC7 DDS and rendering it in the CK.
+- `MODL` on a record now resolves to `Model\MODL` (xEdit refuses to edit the Model struct itself), so `set | STAT |
+  MODL | <nif>` creates a valid static. Verified with a STAT + REFR in a plugin.
+- `new | SIG | EDID | PARENT` creates nested records in the parent's child group (e.g. INFO under DIAL); INFO has no
+  editor ID, so use its form ID.
+- Known limits unchanged: vertex-level navmesh editing (CK UI), quest stage/objective arrays and Papyrus fragments
+  (no high-level spec op), MO2.
+
 ## 1.2.0
 
 - NIF editing: `ack asset nif-textures` lists every texture slot with its block and slot; `ack asset nif-retarget`

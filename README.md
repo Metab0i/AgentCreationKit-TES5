@@ -19,12 +19,14 @@ tools (BA2/Archive2, Xbox, release checks, NIF models) have been removed: `sse` 
 | Scenario runner | `ack test` runs JSON/TOML steps: `xedit.build`, `plugin.check`, `ck.open/exterior/navmesh/navmesh-check/compact/save/close`, `game.launch/start/console/screenshot/quit`, and SkyLink assertions (`equals`, `approx`, `exists`) |
 | Warnings | the CK's Warnings window is read as events: new lines go to stderr and the scenario JSON (`warnings`); modal warnings are answered and logged; the daemon emits them too |
 | Exterior cells | `ack ck worldspaces` and `ack ck exterior <worldspace> --x --y` load a worldspace cell through the Cell View X/Y + Go; verified on Tamriel 0,0 (BleakwindBasinExterior01). NavMesh menu operations are exposed (`navmesh-check`, `navmesh-remove`, `navmesh-draw`) |
-| Packaging and assets | `ack package` zips a checked plugin + scripts/assets and packs assets into a BSA (BSArch64, `-sse`, optional `-z`); `ack bsa list/extract` reads any BSA (vanilla 5891-file archive verified); `ack asset info/textures` reads DDS headers and NIF texture paths; `nif-retarget` rewrites NIF texture slots (verified: an edited axe NIF rendered in the CK), `dds-mips` writes a DDS with fewer mip levels |
+| Packaging and assets | `ack package` zips a checked plugin + scripts/assets and packs assets into a BSA (BSArch64, `-sse`, optional `-z`); `ack bsa list/extract` reads any BSA (vanilla 5891-file archive verified); `ack asset info/textures` reads DDS headers and NIF texture paths; `nif-retarget` rewrites NIF texture slots (verified: an edited axe NIF rendered in the CK), `dds-mips` writes a DDS with fewer mip levels, `dds` encodes PNG/TGA/DDS through Texconv (BC7 verified in the CK) |
 | xEdit on SSE | read-only and `build --save` runs (10 s per run on a warm cache), SSE `Module Selection` answered, generated plugin loads in the CK |
 | Live daemon | window events, `ck_state.json`, `ck_events.jsonl`, `ATTENTION` for unknown dialogs, blocking commands, launch/close lifecycle |
 
-Known limits: vertex-level navmesh editing stays in the CK UI; MO2 is untested; setting a STAT's model through an
-xEdit spec fails (`Model can not be edited`), so custom meshes are attached with the CK or by overriding a path.
+Known limits: vertex-level navmesh editing stays in the CK UI; MO2 is untested; quest stage/objective arrays and
+Papyrus fragments (VMAD on QUST/INFO) have no high-level spec op yet - build them in the CK or with a dedicated xEdit
+script. `new | SIG | EDID | PARENT` creates nested records (e.g. INFO under DIAL); INFO records have no editor ID, so
+address them by form ID.
 Vertex-level manual navmesh editing stays in the CK UI (menu operations are exposed); MO2 is untested.
 
 ## In-game testing (SkyLink AI)
