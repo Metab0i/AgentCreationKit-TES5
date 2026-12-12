@@ -48,8 +48,8 @@ The person you work for owns their PC, game install and mod. Nothing you do may 
 
 ## Untested here
 
-Exterior/worldspace cells and manual navmesh editing; MO2. BSA packing exists (`ack package`), BSA reading and
-model/texture work do not. In game, use
+Vertex-level navmesh editing stays in the CK UI (menu operations and exterior cell loading work); MO2. BSA
+reading/writing and DDS/NIF inspection work; model/texture contents are not edited. In game, use
 SkyLink AI's MCP server (README: In-game testing); `ack game` is the fallback. Treat a first run as an experiment:
 read every output.
 

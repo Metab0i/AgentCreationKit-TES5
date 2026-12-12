@@ -16,13 +16,15 @@ tools (BA2/Archive2, Xbox, release checks, NIF models) have been removed: `sse` 
 | Plugins | `new` (empty ESP/ESL with real master sizes), read, `info`, `dump`, `check` (masters, navmesh index, ESL light IDs, overrides); CK- and xEdit-written plugins parse back with exact reference transforms |
 | Papyrus | compile with the CK compiler (SSE names, flat Scripts output), attach a script to a REFR (VMAD), runtime proof in game (`Debug.Trace` in `Papyrus.0.log`, global function call) |
 | In-game loop | SkyLink AI MCP over its SKSE plugin: start a new game straight into a cell, read cell/player/menu state, teleport/setpos, screenshots, quit without saving; windowed + `bAlwaysActive` |
-| Scenario runner | `ack test` runs JSON/TOML steps: `xedit.build`, `plugin.check`, `ck.open/navmesh/compact/save/close`, `game.launch/start/console/screenshot/quit`, and SkyLink assertions (`equals`, `approx`, `exists`) |
-| Packaging | `ack package` zips a checked plugin with scripts/assets and packs assets into a BSA with BSArch64 (`-sse`, optional `-z`); verified on the test cell |
+| Scenario runner | `ack test` runs JSON/TOML steps: `xedit.build`, `plugin.check`, `ck.open/exterior/navmesh/navmesh-check/compact/save/close`, `game.launch/start/console/screenshot/quit`, and SkyLink assertions (`equals`, `approx`, `exists`) |
+| Warnings | the CK's Warnings window is read as events: new lines go to stderr and the scenario JSON (`warnings`); modal warnings are answered and logged; the daemon emits them too |
+| Exterior cells | `ack ck worldspaces` and `ack ck exterior <worldspace> --x --y` load a worldspace cell through the Cell View X/Y + Go; verified on Tamriel 0,0 (BleakwindBasinExterior01). NavMesh menu operations are exposed (`navmesh-check`, `navmesh-remove`, `navmesh-draw`) |
+| Packaging and assets | `ack package` zips a checked plugin + scripts/assets and packs assets into a BSA (BSArch64, `-sse`, optional `-z`); `ack bsa list/extract` reads any BSA (vanilla 5891-file archive verified); `ack asset info/textures` reads DDS headers and NIF texture paths |
 | xEdit on SSE | read-only and `build --save` runs (10 s per run on a warm cache), SSE `Module Selection` answered, generated plugin loads in the CK |
 | Live daemon | window events, `ck_state.json`, `ck_events.jsonl`, `ATTENTION` for unknown dialogs, blocking commands, launch/close lifecycle |
 
-Not implemented yet in this fork: BSA reading (packing is implemented), model/texture editing. Untested: exterior/worldspace
-cells and manual navmesh editing, MO2.
+Not implemented yet in this fork: editing model/texture contents (reading and BSA packing/extraction are implemented).
+Vertex-level manual navmesh editing stays in the CK UI (menu operations are exposed); MO2 is untested.
 
 ## In-game testing (SkyLink AI)
 Install https://www.nexusmods.com/skyrimspecialedition/mods/175682 with Vortex (it ships the SKSE plugin and MCP server), on a separate testing profile. Mount the server once per session:
