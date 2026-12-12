@@ -1,7 +1,7 @@
 [project]
 name = "agentcreationkit"
 version = "0.4.0"
-description = "Tools that let AI coding agents build Bethesda game mods: unattended xEdit runs, Creation Kit automation, plugin checks, Papyrus, BA2, Mod Organizer 2"
+description = "AI agent tooling for the Skyrim Special Edition Creation Kit: live event-driven daemon, CK automation, plugin checks"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{name = "IronAdamant"}]

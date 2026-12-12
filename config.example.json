@@ -1,7 +1,7 @@
 {
-  "game": "fo4",
-  "game_dir": "C:/Program Files (x86)/Steam/steamapps/common/Fallout 4",
-  "xedit_exe": "C:/Tools/FO4Edit/FO4Edit.exe",
+  "game": "sse",
+  "game_dir": "C:/Program Files (x86)/Steam/steamapps/common/Skyrim Special Edition",
+  "xedit_exe": "C:/Tools/SSEEdit/xTESEdit64.exe",
   "work_dir": "C:/Tools/AgentCreationKit/runs",
   "mo2": null,
   "game_launch": null
