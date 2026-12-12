@@ -143,7 +143,7 @@ class CreationKit:
         ck = cls(cfg)
         if started and cfg.mo2:   # the process MO2 started, found by its window (MO2's own process is not the CK)
             lifecycle.write_state(lifecycle.SessionState(ck.pid), cfg)
-        ck.wait_idle(timeout, settle=3)
+        ck.wait_idle(timeout, settle=3, handle_dialog=ck.answer_startup)
         return ck
 
     def __init__(self, cfg: config.Config | None = None):
@@ -277,6 +277,28 @@ class CreationKit:
                 return
         raise CKError(f'no {button_text!r} button')
 
+    def answer_warning(self, hwnd: int, title: str, texts: list[str]) -> bool:
+        """Dismiss the CK's own warning dialog (Yes / No / Yes to all): no answer changes anything, and 'Yes to
+        all' stops the next warning of that kind from stopping the run. Returns True when it answered."""
+        if title != 'Warning':
+            return False
+        for text in ('Yes to all', 'Yes', 'OK'):
+            try:
+                self.press(hwnd, text)
+            except CKError:
+                continue
+            return True
+        return False
+
+    def answer_startup(self, hwnd: int, title: str, texts: list[str]) -> bool:
+        """First run: the CK offers to unpack its script sources. Accepting runs a shell copy that can stop on a
+        'Replace or Skip Files' prompt no window message can answer, so decline it: the sources are unpacked once
+        outside ack (or Papyrus compile reports them missing)."""
+        if title != 'Script Source Extraction':
+            return False
+        self.press(hwnd, 'No')
+        return True
+
     def wait_idle(self, timeout: float = 600, settle: float = 2.0,
                   handle_dialog=None) -> list[tuple[str, list[str]]]:
         """Wait until the main window is enabled and no progress window is up. Dialogs that appear meanwhile are
@@ -298,6 +320,8 @@ class CreationKit:
                     events.append((w.title, texts))
                     if handle_dialog and handle_dialog(w.hwnd, w.title, texts):
                         continue
+                    if self.answer_warning(w.hwnd, w.title, texts):
+                        continue
                 busy = True
             if not busy and user32.IsWindowEnabled(self.main):
                 quiet_since = quiet_since or time.time()
@@ -312,6 +336,10 @@ class CreationKit:
     def status(self) -> Status:
         sb = [c for c in win32.child_controls(self.main) if c.cls == 'msctls_statusbar32'][0].hwnd
         parts = self.remote.status_parts(sb)
+        if not self.cfg.game.ck_status_camera:
+            # Skyrim's CK 2.0 has no camera pane; the render window's title carries the loaded cell instead.
+            title = win32._text(self.render)
+            return Status(parts[0] if parts else '', None, title.split(' [', 1)[0] if ' [' in title else '', parts)
         cam = re.search(r'cam: (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) \(([^)]*)\)', parts[1] if len(parts) > 1 else '')
         return Status(parts[0] if parts else '', tuple(map(float, cam.groups()[:3])) if cam else None,
                       cam.group(4) if cam else '', parts)
@@ -510,6 +538,9 @@ class CreationKit:
         self._dblclick_row(lv, rows[0])
         end = time.time() + timeout
         while time.time() < end:
+            for w in self.windows():
+                if w.cls == '#32770' and w.title == 'Warning':
+                    self.answer_warning(w.hwnd, w.title, [c.text for c in w.controls if c.text])
             if win32._text(self.render).replace('_', '').startswith(want + ' '):
                 self.wait_idle(timeout, settle=1)
                 return
@@ -531,7 +562,9 @@ class CreationKit:
             end = time.time() + 5
             while time.time() < end:
                 sel = self.status().selection
-                if sel.startswith(editor_id + ' ') or sel.endswith(f'({fid})'):
+                # Skyrim's CK shows the editor ID alone, where Fallout 4's adds " <base> (FORMID)"
+                if (sel == editor_id or sel.startswith(editor_id + ' ') or sel == fid
+                        or sel.endswith(f'({fid})')):
                     time.sleep(0.5)  # let the camera arrive
                     return
                 time.sleep(0.25)
@@ -556,34 +589,57 @@ class CreationKit:
             return lv, ids.index(ref.upper())
         raise CKError(f'reference {ref} is not in the loaded cell')
 
+    def _popup_menu(self) -> int | None:
+        for w in self.windows(False):
+            if w.cls == '#32768':
+                return w.hwnd
+        return None
+
     def _row_menu(self, ref: str, downs: int) -> None:
         """Right-click a reference's Cell View row and pick the context-menu item `downs` places down
-        (1 View, 2 Edit). (Its Delete item asks to confirm and then deletes nothing.)"""
+        (1 View, 2 Edit). (Its Delete item asks to confirm and then deletes nothing.) A right-click that opens no
+        menu is retried: the keys must never fall through to the list, which would select another row and open
+        that one instead."""
         self.focus()
-        lv, row = self._ref_row(ref)
-        self.remote.lv_ensure_visible(lv, row)
-        rc = self.remote.lv_rect(lv, row)
-        origin = W.POINT(0, 0)
-        user32.ClientToScreen(lv, ctypes.byref(origin))
-        x, y = origin.x + (rc.left + 40) * self.dpi_scale, origin.y + (rc.top + rc.bottom) / 2 * self.dpi_scale
-        inputs.click(x, y)
-        time.sleep(0.3)
-        inputs.click(x, y, name='right')
-        time.sleep(0.8)
-        for _ in range(downs):  # the menu drops keys sent faster than it redraws
-            inputs.tap(inputs.VK['down'])
-            time.sleep(0.25)
-        inputs.tap(inputs.VK['enter'])
+        for _attempt in range(3):
+            lv, row = self._ref_row(ref)
+            self.remote.lv_ensure_visible(lv, row)
+            rc = self.remote.lv_rect(lv, row)
+            origin = W.POINT(0, 0)
+            user32.ClientToScreen(lv, ctypes.byref(origin))
+            x, y = origin.x + (rc.left + 40) * self.dpi_scale, origin.y + (rc.top + rc.bottom) / 2 * self.dpi_scale
+            inputs.click(x, y)
+            time.sleep(0.3)
+            inputs.click(x, y, name='right')
+            end = time.time() + 2
+            while time.time() < end and not self._popup_menu():
+                time.sleep(0.05)
+            if self._popup_menu():
+                for _ in range(downs):  # the menu drops keys sent faster than it redraws
+                    inputs.tap(inputs.VK['down'])
+                    time.sleep(0.25)
+                inputs.tap(inputs.VK['enter'])
+                return
+            inputs.tap(inputs.VK['esc'])
+        raise CKError(f'the context menu of {ref} did not open')
 
     def _open_reference(self, ref: str) -> int:
         """Open a reference's Reference dialog (Cell View row > right-click > Edit) and check it is that one."""
-        self._row_menu(ref, 2)
-        dlg = self.wait_dialog('Reference', 10)
-        edid, form = self._dialog_identity(dlg)
-        if ref not in (edid, form) and ref.upper() != form:
+        lv, row = self._ref_row(ref)
+        fid = self.remote.lv_text(lv, row, 1).upper()
+        for _attempt in range(3):
+            for w in self.windows(True):
+                if w.cls == '#32770' and w.title == 'Reference':
+                    self.press(w.hwnd, 'Cancel')
+                    time.sleep(0.3)
+            self._row_menu(ref, 2)
+            dlg = self.wait_dialog('Reference', 10)
+            edid, form = self._dialog_identity(dlg)
+            if form == fid or edid == ref:
+                return dlg
             self.press(dlg, 'Cancel')
-            raise CKError(f'opened {edid or form} instead of {ref}')
-        return dlg
+            time.sleep(0.3)
+        raise CKError(f'could not open the Reference dialog of {ref} (its form is {fid})')
 
     @staticmethod
     def _dialog_identity(dlg: int) -> tuple[str, str]:
@@ -760,6 +816,10 @@ class CreationKit:
 
     def camera(self) -> tuple[float, float, float]:
         """Camera position from the status bar (fresh: nudges the cursor first)."""
+        if not self.cfg.game.ck_status_camera:
+            raise CKError(f'the {self.cfg.game.name} Creation Kit does not show the camera position, so camera() '
+                          'and look() cannot be closed-loop; zoom, pan and orbit still work, and screenshots '
+                          'show the result')
         self._nudge()
         cam = self.status().camera
         if cam is None:

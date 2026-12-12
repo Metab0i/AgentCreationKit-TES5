@@ -15,6 +15,8 @@
     python -m ack ba2 info <archive> [--files]
     python -m ack ck <command> ...        drive a running Creation Kit (python -m ack ck -h)
     python -m ack ck run <steps.txt>      several ck commands in one session that always ends closed
+    python -m ack.ck.daemon               live bridge: state file, warnings answered, commands from ack.ck.ctl
+    python -m ack.ck.ctl <command>        send one command to the daemon (status, wait, load, cell, ref, save...)
 """
 from __future__ import annotations
 

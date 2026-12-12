@@ -46,12 +46,19 @@ can lose their work. Keep it that way: the rules below are what makes that true.
 7. **Leave the game install alone** apart from the mod being worked on: not the vanilla script sources
    (Data/Scripts/Source/Base), not the vanilla archives, not other mods' files.
 8. **Uploading and publishing are the user's.** Prepare the files; they upload them (Nexus, Bethesda.net).
+9. **Know the CK's state from the daemon, not by looking.** Start `python -m ack.ck.daemon` once; it keeps
+   `work_dir/ck_state.json` current (active file, cell, selection, every dialog and its buttons) and answers the
+   CK's own warning dialogs itself. Drive it with `python -m ack.ck.ctl ...`: commands return when the work is
+   done. A dialog it does not recognise is printed as `ATTENTION` and left open: read its text, take
+   `ctl shot --main`, and answer it with `ctl answer <hwnd> <button>` only when you know what it does.
 
 ## Which command for what
 
 | Task | Command |
 |---|---|
 | Check the setup | `python -m ack doctor` |
+| Watch and drive a running CK without polling | `python -m ack.ck.daemon` (once), then `python -m ack.ck.ctl status`, `ctl wait idle 120`, `ctl load ...`, `ctl cell X`, `ctl save` |
+| See what the CK is showing | `python -m ack.ck.ctl status` (or read `work_dir/ck_state.json`), `ctl shot out.png` |
 | Where a file really is (MO2: which mod) | `python -m ack where "MyMod.esp" Scripts/MyMod/X.pex` |
 | A plugin's records and masters | `python -m ack plugin info MyMod.esp` |
 | Check a plugin after any CK save | `python -m ack plugin check MyMod.esp --masters Fallout4.esm` |
@@ -108,6 +115,12 @@ loose assets as they go in Data), the spec or edits files that build the plugin,
   move it only with their OK. Read-only xEdit runs through MO2 are verified; saving runs and the Creation Kit
   through MO2 are newer, so check where the file landed the first time.
 - **Vortex** deploys mods into the real Data folder, so ack works with it as it is (no `"mo2"`).
+- **Skyrim Special Edition's CK** (verified with 1.7.99): its status bar has no camera pane, so `camera`/`look`
+  refuse (zoom, pan, orbit and screenshots still work); a cell load takes one to two minutes and the render
+  window title shows it. It shows `Warning` dialogs for missing scripts, bad characters and textures while
+  loading: the daemon answers those, they are informational. Its first-run "Script Source Extraction" prompt is
+  declined by the daemon; unpack the sources once outside ack if Papyrus compile needs them. It loads the
+  official masters even when File > Data ticks only `Skyrim.esm`.
 - **Game versions**: the old-gen game (1.10.163) cannot read BA2 version 8, which the next-gen Archive2 writes;
   `ba2 pack` stamps version 1, which every PC version reads.
 - **Consoles**: Xbox archives must come from the Creation Kit's Generate when uploading to Bethesda.net (Archive2's

@@ -63,8 +63,8 @@ CK, Papyrus and archive commands.
 
 | | Fallout 4 | Skyrim Special Edition |
 |---|---|---|
-| xEdit runs, plugin read/write and checks | verified | profile only, untried |
-| Creation Kit automation | verified | not yet (needs checking against its CK) |
+| xEdit runs, plugin read/write and checks | verified | plugin read/write and checks verified; xEdit runs untried |
+| Creation Kit automation | verified | verified: launch, Data load, cells, refs, place/edit/save, screenshots (no camera readout) |
 | Papyrus compile, BA2 packing | verified | compile untried; Skyrim uses BSA, not BA2 |
 | Running the game (`ack game`), NIF building | verified | untried (NIF: Skyrim's format differs) |
 | Mod Organizer 2 | read-only xEdit runs verified; saving runs and the CK untried | untried |
@@ -222,6 +222,31 @@ python -m ack ck save                                     # File > Save, then ch
 python -m ack ck close                                    # close WITHOUT saving
 ```
 
+### Live daemon (`ack.ck.daemon`)
+
+`ack ck` works one command at a time. For a whole session, run the daemon: it watches the CK's windows with
+`SetWinEventHook`, keeps `work_dir/ck_state.json` current (title, active file, render window, cell, selection,
+every dialog with its texts and buttons, the active plugin's size and mtime), answers the CK's own warning dialogs
+the moment they appear, and runs commands sent to a local TCP port. Nothing polls: a command blocks until the
+state it asks for is reached and returns that state.
+
+```
+python -m ack.ck.daemon                    # READY <port, pid, state path>, then EVENT / ATTENTION lines
+python -m ack.ck.ctl status                # the state above, instantly
+python -m ack.ck.ctl wait idle 120         # block until no dialog is up
+python -m ack.ck.ctl load Skyrim.esm --active "MyMod.esp"
+python -m ack.ck.ctl cell WhiterunBanneredMare
+python -m ack.ck.ctl '{"cmd": "place", "base": "CommonChair01", "editor_id": "Chair01"}'
+python -m ack.ck.ctl save
+python -m ack.ck.ctl '{"cmd": "close"}'
+```
+
+Every change is printed as a JSON line (`EVENT ...`); anything that needs a person as `ATTENTION ...` (an unknown
+dialog, which is never clicked). The event log is `work_dir/ck_events.jsonl`, so a supervisor can forward the
+`ATTENTION` lines. Commands: `status windows wait answer launch load cell arrange menu refs select ref place
+delete save shot camera zoom pan orbit navmesh close shutdown`; each takes the fields its `ack ck` counterpart
+takes, and replies `{"ok": true, ...}` or `{"ok": false, "error": "..."}`.
+
 ### How Creation Kit sessions stay safe
 
 - **A CK left open is a hazard**: it holds its own copy of the plugins, and one save from it writes that stale copy
@@ -293,9 +318,11 @@ the CK exe and main window class, the My Games folder and custom ini, light-plug
 `"game"` in `config.local.json` (default `fo4`).
 
 - **Fallout 4**: verified (xEdit, CK, plugin, Papyrus compile and log, BA2).
-- **Skyrim Special Edition** (`sse`): profile from xEdit's rules, not yet tried. `ack.xedit`, `ack.plugin` and the
-  checks should work as they are (same record format); `ack.ck` refuses to run until the CK's window class is set in
-  the profile, because each command needs checking against that CK.
+- **Skyrim Special Edition** (`sse`): Creation Kit automation verified with CK 1.7.99 (launch, Data load, cells,
+  references, place/edit/save, screenshots): the CK shows no camera position, so `camera` and `look` refuse;
+  `zoom`, `pan` and `orbit` still work. Plugin read/write and checks verified; xEdit runs, Papyrus compile and
+  navmesh generation untried. The first-run "Script Source Extraction" prompt is declined (unpack it once outside
+  ack).
 - Adding a game: add a profile, run the round-trip test on its masters (`ACK_GAME_DATA`), and mark what was checked
   in `verified`. Oblivion's older record format (20-byte headers) would need `ack.plugin` changes.
 
