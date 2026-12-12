@@ -11,6 +11,9 @@ Steps are declarative (JSON or TOML):
     {"type": "game.start", "cell": "MyRoom"}
     {"type": "assert", "tool": "get_cell_info", "equals": {"name": "My Room"}}
     {"type": "game.quit"}
+
+`game.launch` starts the game through the configured loader (ack.game.driver), not Vortex: deploy first if the
+profile changed.
 """
 from __future__ import annotations
 
