@@ -8,6 +8,8 @@
     python -m ack plugin check <path> [--masters M ...] [--overrides] [--itm]
     python -m ack plugin override <path> <record> ... --from <master>
     python -m ack papyrus compile <source> --out DIR [script ...]
+    python -m ack package <plugin> [--assets DIR] [--include PATH ...]
+    python -m ack test <scenario.toml|.json>
     python -m ack ck <command> ...        drive a running Creation Kit (python -m ack ck -h)
     python -m ack ck run <steps.txt>      several ck commands in one session that always ends closed
     python -m ack.ck.daemon               live bridge: state file, warnings answered, commands from ack.ck.ctl
@@ -257,6 +259,22 @@ def cmd_plugin_check(a):
     return 0 if report.ok else 1
 
 
+def cmd_package(a):
+    from . import config
+    from .package import package
+    cfg = config.load()
+    result = package(a.plugin, cfg=cfg, out=a.out, includes=a.include, assets=a.assets,
+                     bsa_name=a.bsa_name, compress=a.compress, keep=a.keep,
+                     bsarch_exe=Path(a.bsarch) if a.bsarch else None)
+    print(result.summary())
+    return 0 if result.ok else 1
+
+
+def cmd_test(a):
+    from . import scenario
+    return scenario.run(Path(a.scenario), json_out=a.json)
+
+
 def _axes(values):
     """['10', '_', '0'] -> (10.0, None, 0.0); '_' keeps that axis."""
     return None if values is None else tuple(None if v == '_' else float(v) for v in values)
@@ -470,6 +488,23 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument('--itm', action='store_true', help="also load its masters from the game's Data folder and "
                                                        'warn about overrides identical to the master (slower)')
     ch.set_defaults(func=cmd_plugin_check)
+
+    pk = sub.add_parser('package', help='zip a plugin with scripts/assets; optionally pack assets into a BSA')
+    pk.add_argument('plugin', help='plugin file name in the Data folder')
+    pk.add_argument('--out', type=Path, help='output folder (default: runs/packages/<stamp>-<name>)')
+    pk.add_argument('--include', action='append', default=[], metavar='PATH',
+                    help='Data-relative file, folder or glob to copy into the zip (repeatable)')
+    pk.add_argument('--assets', type=Path, help='folder whose Data-relative contents go into the BSA')
+    pk.add_argument('--bsa-name', help='archive name (default: the plugin stem)')
+    pk.add_argument('--bsarch', help='path to BSArch64.exe (default: next to the xEdit exe)')
+    pk.add_argument('--compress', action='store_true', help='compress the BSA (never for sounds/voices)')
+    pk.add_argument('--keep', action='store_true', help='keep the staging folder')
+    pk.set_defaults(func=cmd_package)
+
+    t = sub.add_parser('test', help='run a scenario: xEdit build, CK navmesh/save, live game assertions via SkyLink')
+    t.add_argument('scenario', help='.toml (Python 3.11+) or .json scenario')
+    t.add_argument('--json', action='store_true', help='machine-readable result')
+    t.set_defaults(func=cmd_test)
 
     gm = sub.add_parser('game', help='run the game to test a mod: launch, console, keys, screenshots, hang check '
                                      '(input goes to the game only when it is in front)'

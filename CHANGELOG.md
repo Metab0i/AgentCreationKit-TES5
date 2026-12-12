@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.0.0
+
+- `ack test`: JSON/TOML scenario runner with steps for xEdit builds, plugin checks, Creation Kit
+  open/navmesh/compact/save/close, game launch/start/console/screenshot/quit, and SkyLink assertions.
+  AI/ESL plugins after a CK navmesh save need `ck.compact` (the CK allocates IDs past 0xFFF).
+- `ack package`: checked plugin + scripts/assets zipped for Vortex; assets packed into a BSA with BSArch64
+  (`-sse`, optional `-z`).
+- INI switcher (`ack ini`) and SkyLink MCP client (`ack.mcp`) used by the runner.
+- Verified: full smoke scenario (CK navmesh, compact, launch, in-game cell/player assertions) on Skyrim SE 1.7.104.
+- Known limits: exterior/worldspace cells and manual navmesh editing are untested; BSA reading and model/texture
+  editing are not implemented; MO2 is untested.
