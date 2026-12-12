@@ -3,6 +3,8 @@
     python -m ack.ck.ctl status
     python -m ack.ck.ctl wait idle 60
     python -m ack.ck.ctl load Skyrim.esm SSECKTest.esp --active SSECKTest.esp
+    python -m ack.ck.ctl warnings                 # the CK's warning summary (deduplicated, grouped)
+    python -m ack.ck.ctl warnings full [path]     # and write every distinct text to JSON
     python -m ack.ck.ctl '{"cmd": "place", "base": "CommonChair01", "editor_id": "Chair01"}'
 
 The daemon (ack.ck.daemon) is the only process that acts on the CK; it answers the CK's warnings itself and
@@ -67,6 +69,13 @@ def _command(argv: list[str]) -> dict:
         cmd = {'cmd': name, fields[name]: rest[0]}
         if name == 'place' and len(rest) > 1:
             cmd['editor_id'] = rest[1]
+        return cmd
+    if name == 'warnings':
+        cmd = {'cmd': 'warnings'}
+        if rest:
+            cmd['full'] = rest[0].lower() == 'full'
+            if cmd['full'] and len(rest) > 1:
+                cmd['path'] = rest[1]
         return cmd
     return {'cmd': name, **({'value': rest[0]} if rest else {})}
 

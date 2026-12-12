@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import shlex
 import sys
 import time
@@ -436,6 +437,95 @@ def cmd_ck(a, ck=None):
     return 0
 
 
+def cmd_preview_lineup(a):
+    from .preview import PreviewError, lineup
+    try:
+        manifest = lineup(a.bases, out_dir=a.out, cell=a.cell, plugin=a.plugin, spacing=a.spacing,
+                          yaw=a.yaw, pitch=a.pitch, replace=a.replace, worldspace=a.worldspace)
+    except PreviewError as e:
+        print(f'error: {e}')
+        return 1
+    print(f'showroom: {manifest["cell"]} via {manifest["plugin"]}')
+    for c in manifest['candidates']:
+        size = c.get('bounds')
+        size = (f'{size["max"][0] - size["min"][0]:.0f}x{size["max"][1] - size["min"][1]:.0f}'
+                if size else 'no bounds')
+        print(f'  {c["ref"]}: {c["editor_id"]} ({size}) -> {c["image"]}')
+    w = manifest.get('warnings') or {}
+    print(f'warnings: {w.get("total", 0)} occurrences, {w.get("unique", 0)} unique')
+    return 0
+
+
+def cmd_asset_search(a):
+    from . import asset, config
+    cfg = config.load()
+    sources = [cfg.data_dir / p for p in a.plugin] if a.plugin else [cfg.data_dir / 'Skyrim.esm']
+    rows = asset.search_models(a.pattern, sources, types=tuple(a.type), unique=not a.all)
+    for r in rows:
+        print(f'{r["editor_id"]:40s} {r["plugin"]}:{r["form_id"] & 0xFFFFFF:06X}  {r["model"]}')
+    print(f'{len(rows)} record(s)')
+    return 0
+
+
+def cmd_asset_inspect(a):
+    from . import asset, config
+    cfg = config.load()
+    sources = [cfg.data_dir / p for p in a.plugin] if a.plugin else [cfg.data_dir / 'Skyrim.esm']
+    info = asset.inspect_model(a.editor_id, sources, cfg.data_dir)
+    if info.get('error'):
+        print(f'error: {info["error"]}')
+        return 1
+    print(json.dumps(info, indent=1, ensure_ascii=False) if a.json else (
+        f'{info["editor_id"]}  {info["plugin"]}:{info["form_id"] & 0xFFFFFF:06X}\n'
+        f'  model: {info["model"]}\n  origin: {info.get("origin")}\n  bounds: {info.get("bounds")}\n'
+        f'  missing: {info.get("missing_mesh")}  notes: {"; ".join(info.get("notes") or [])}'))
+    return 0
+
+
+def cmd_world(a):
+    from . import config, world
+    cfg = config.load()
+    from .plugin import Plugin
+    skyrim = Plugin.load(cfg.data_dir / 'Skyrim.esm')
+    if a.action == 'cell':
+        hit = world.cell_at(skyrim, a.worldspace, a.x, a.y)
+        if not hit:
+            print('no cell at that position')
+            return 1
+        print(json.dumps(hit, indent=1, ensure_ascii=False))
+        return 0
+    if a.action == 'height':
+        hit = world.cell_at(skyrim, a.worldspace, a.x, a.y)
+        if not hit:
+            print('no cell at that position')
+            return 1
+        heights = world.land_heights(skyrim, a.worldspace, hit['grid_x'], hit['grid_y'])
+        if not heights:
+            print(f'{hit["grid_x"]},{hit["grid_y"]}: no LAND')
+            return 1
+        z = world.height_at(heights, a.x - hit['grid_x'] * 4096, a.y - hit['grid_y'] * 4096)
+        print(f'{hit["grid_x"]},{hit["grid_y"]}: {z:.1f}')
+        return 0
+    paths = [cfg.data_dir / p for p in a.plugin] if a.plugin else [
+        p for p in (cfg.data_dir / n for n in _active_plugins(cfg)) if p.exists()]
+    result = world.conflicts(paths, a.worldspace, a.grid[0], a.grid[1], a.x, a.y, a.radius)
+    print(json.dumps(result, indent=1, ensure_ascii=False))
+    return 0
+
+
+def _active_plugins(cfg):
+    """Plugin names in the game's plugins.txt, or just the official masters when that file is missing."""
+    import struct
+    path = cfg.my_games_dir / 'plugins.txt'
+    names = []
+    if path.exists():
+        for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+            line = line.strip().lstrip('*')
+            if line and not line.startswith('#'):
+                names.append(line)
+    return names or list(cfg.game.masters)
+
+
 def cmd_ck_run(a):
     """Run the steps file's ck commands in one session: launch if needed, then always close without saving at the
     end, even when a step fails. Save with a `save` step; a failed save check stops the run."""
@@ -705,6 +795,43 @@ def build_parser() -> argparse.ArgumentParser:
     for p_ in k.choices.values():
         p_.set_defaults(func=cmd_ck)
 
+    pv = sub.add_parser('preview', help='show candidate models in a test cell and screenshot them').add_subparsers(dest='action', required=True)
+    pvl = pv.add_parser('lineup', help='place candidates in a row, open the cell in the CK and capture each')
+    pvl.add_argument('bases', nargs='+', metavar='EDID', help='STAT/MSTT editor IDs to compare')
+    pvl.add_argument('--out', metavar='DIR', help='screenshots and manifest (default: runs/preview-<time>)')
+    pvl.add_argument('--cell', default='QASmoke', help='test cell editor ID (default QASmoke)')
+    pvl.add_argument('--plugin', default='ACKPreview.esp', help='scratch plugin name in Data')
+    pvl.add_argument('--spacing', type=float, help='distance between candidates (default: widest bounds * 1.3)')
+    pvl.add_argument('--yaw', type=float, default=205.0, help='camera bearing (0 = north)')
+    pvl.add_argument('--pitch', type=float, default=10.0, help='camera elevation in degrees')
+    pvl.add_argument('--worldspace', help='worldspace for an exterior cell (its LAND gives the ground height)')
+    pvl.add_argument('--replace', action='store_true', help='overwrite the scratch plugin if it exists')
+    pvl.set_defaults(func=cmd_preview_lineup)
+    ase = ast.add_parser('search', help='records whose editor ID or model path contains a pattern')
+    ase.add_argument('pattern', help='case-insensitive substring (empty = all)')
+    ase.add_argument('--plugin', action='append', help='plugin file name to search (default Skyrim.esm)')
+    ase.add_argument('--type', action='append', default=['STAT', 'MSTT'], help='record signature (repeatable)')
+    ase.add_argument('--all', action='store_true', help='include overridden records, not just winners')
+    ase.set_defaults(func=cmd_asset_search)
+    asi = ast.add_parser('inspect', help='one record: model origin, bounds and missing assets')
+    asi.add_argument('editor_id')
+    asi.add_argument('--plugin', action='append', help='plugin file name to search (default Skyrim.esm)')
+    asi.add_argument('--json', action='store_true')
+    asi.set_defaults(func=cmd_asset_inspect)
+    wd = sub.add_parser('world', help='exterior cell, terrain height and plugin conflicts')
+    wdc = wd.add_subparsers(dest='action', required=True)
+    wcell = wdc.add_parser('cell', help='which exterior cell holds this position')
+    wcell.add_argument('worldspace'); wcell.add_argument('x', type=float); wcell.add_argument('y', type=float)
+    wcell.set_defaults(func=cmd_world)
+    wh = wdc.add_parser('height', help='LAND height at a world position')
+    wh.add_argument('worldspace'); wh.add_argument('x', type=float); wh.add_argument('y', type=float)
+    wh.set_defaults(func=cmd_world)
+    wc = wdc.add_parser('conflicts', help='plugins touching a cell or the area around a position')
+    wc.add_argument('worldspace'); wc.add_argument('--grid', type=int, nargs=2, required=True, metavar=('X', 'Y'))
+    wc.add_argument('--x', type=float, required=True); wc.add_argument('--y', type=float, required=True)
+    wc.add_argument('--radius', type=float, default=2048.0)
+    wc.add_argument('--plugin', action='append', help='plugin to check (default: active plugins)')
+    wc.set_defaults(func=cmd_world)
     rc = sub.add_parser('recorder', help='debug recorder: a test-only plugin whose quest script logs what happens in '
                                          'game').add_subparsers(dest='cmd', required=True)
     rn_ = rc.add_parser('new', help='write the recorder script (from the template) and its build spec, and print '

@@ -8,6 +8,14 @@ This is a fork of [IronAdamant/AgentCreationKit](https://github.com/IronAdamant/
 and verified against TES5: Skyrim SE 1.7.104 and Creation Kit 1.7.99. Fallout 4 support and the upstream FO4-only
 tools (BA2/Archive2, Xbox, release checks, NIF models) have been removed: `sse` is the only game profile.
 
+## Comparing models
+
+With the daemon running and CK closed, use `python -m ack asset search tower`, then
+`python -m ack preview lineup NorTowerRuins01 ImpExtTower02 --yaw 180 --out runs/towers`.
+This builds `ACKPreview.esp` in Data, opens QASmoke and saves individual PNGs and a manifest.
+Use `--replace` only for a disposable preview. Check the pictures: bounds and image checks
+cannot establish whether a shell has walkable collision or an interior.
+
 ## What is verified
 
 | Area | State |

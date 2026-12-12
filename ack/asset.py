@@ -158,3 +158,234 @@ def convert_dds(src: str | Path, out: str | Path, fmt: str = 'BC7_UNORM', mips: 
     if not out.exists():
         raise ValueError(f'Texconv produced no {out.name}')
     return dds(out)
+
+
+# --- plugin-aware model discovery ----------------------------------------
+
+def _as_plugin(item):
+    from .plugin.records import Plugin
+    return item if isinstance(item, Plugin) else Plugin.load(Path(item))
+
+
+def search_models(pattern: str, plugins, types=('STAT', 'MSTT'), unique: bool = True) -> list[dict]:
+    """Model-bearing records in `plugins`, filtered by `pattern`.
+
+    A record matches when the case-insensitive pattern is contained in its editor ID or its MODL
+    path (an empty pattern matches all). Records without MODL are skipped, as are signatures outside
+    `types` (STAT and MSTT by default: the static objects that place a mesh in a cell).
+
+    `plugins` may hold loaded `ack.plugin.records.Plugin` objects or file paths; each is streamed one
+    at a time. Records are identified across plugins by (owning file, object ID), so an override in a
+    later plugin is the same object as the master's record. `winning` marks the last occurrence in
+    load order; with `unique` only those winners are returned, otherwise every occurrence is, with
+    its flag.
+    """
+    wanted = (pattern or '').lower()
+    signatures = set(types)
+    entries: list[tuple[tuple[str, int], dict]] = []
+    for item in plugins:
+        plugin = _as_plugin(item)
+        for rec in plugin.records():
+            if rec.sig not in signatures:
+                continue
+            modl = rec.get('MODL')
+            if modl is None:
+                continue
+            model = modl.zstring
+            edid = rec.edid
+            if wanted and wanted not in edid.lower() and wanted not in model.lower():
+                continue
+            ident = (plugin.owner_of(rec.formid).lower(), rec.formid & 0xFFFFFF)
+            entries.append((ident, {'editor_id': edid, 'form_id': rec.formid,
+                                    'plugin': plugin.name, 'model': model, 'winning': False}))
+    last: dict[tuple[str, int], int] = {}
+    for index, (ident, _) in enumerate(entries):
+        last[ident] = index
+    for index, (ident, entry) in enumerate(entries):
+        entry['winning'] = last[ident] == index
+    return [entry for _, entry in entries if entry['winning'] or not unique]
+
+
+_NIF_SPHERE_TYPES = {'BSTriShape', 'BSSubIndexTriShape', 'BSLODTriShape', 'BSDynamicTriShape'}
+
+
+def _reason(reasons: list[str] | None, text: str) -> None:
+    if reasons is not None:
+        reasons.append(text)
+
+
+def _objectnet_end(data: bytes, off: int, size: int) -> int:
+    """Offset just past NiObjectNET (name index, extra-data refs, controller) for a block."""
+    import struct as _struct
+    pos = off
+    pos += 4                                          # name: string-table index
+    extras, = _struct.unpack_from('<I', data, pos)
+    pos += 4 + 4 * extras
+    pos += 4                                          # controller ref
+    if pos > off + size:
+        raise ValueError('NiObjectNET overruns the block')
+    return pos
+
+
+def _bstri_shape_bounds(data: bytes, off: int, size: int):
+    """(center, radius) from a BSTriShape-family block's bounding sphere."""
+    import struct as _struct
+    pos = _objectnet_end(data, off, size)
+    # NiAVObject: flags, translation, rotation (matrix33), scale, collision object ref
+    pos += 4 + 12 + 36 + 4 + 4
+    if pos + 16 > off + size:
+        raise ValueError('block is too small for a bounding sphere')
+    cx, cy, cz, radius = _struct.unpack_from('<4f', data, pos)
+    values = (cx, cy, cz, radius)
+    for value in values:
+        if value != value or value in (float('inf'), float('-inf')):
+            raise ValueError('non-finite bounding sphere')
+    if radius < 0:
+        raise ValueError('negative bounding sphere radius')
+    return (cx, cy, cz), radius
+
+
+def _nitrishape_data_points(data: bytes, off: int, size: int):
+    """Vertex positions from an NiTriShapeData block, or None when it has no plain float vertices."""
+    import struct as _struct
+    if size < 9:
+        return None
+    count, = _struct.unpack_from('<H', data, off + 4)
+    compress = data[off + 7]
+    has_vertices = data[off + 8]
+    if not count or not has_vertices or compress:
+        return None
+    start = off + 9
+    if start + 12 * count > off + size:
+        raise ValueError('vertex array overruns the block')
+    return _struct.unpack_from(f'<{3 * count}f', data, start)
+
+
+def nif_bounds(source, reason: list[str] | None = None) -> dict | None:
+    """Bounding box and radius of a NIF's geometry, or None (with the reason appended to `reason`).
+
+    Reads the NIF header and the bounds the file already stores: the bounding sphere of every
+    BSTriShape-family block (Skyrim SE's native shapes) and the vertex positions of NiTriShapeData
+    blocks (used by LE-era meshes). Node and block transforms are not composed, so bounds are in the
+    file's local space; that is what a placement check needs and keeps the parse bounded.
+
+    `source` is a path or the file's bytes. Malformed or unsupported files never raise: the function
+    returns None and explains itself through the optional `reason` list.
+    """
+    import math as _math
+    from . import nif as nif_mod
+
+    try:
+        data = bytes(source) if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
+    except OSError as exc:
+        _reason(reason, f'cannot read the NIF: {exc}')
+        return None
+    try:
+        header = nif_mod.Header(data)
+    except Exception as exc:                          # noqa: BLE001 - any bad header is a report
+        _reason(reason, f'not a readable NIF: {exc}')
+        return None
+
+    low = [float('inf')] * 3
+    high = [float('-inf')] * 3
+    found = False
+    for block in range(header.num_blocks):
+        off, size = header.block_offsets[block], header.sizes[block]
+        if off + size > len(data):
+            _reason(reason, f'block {block} overruns the file')
+            return None
+        try:
+            kind = header.type_of(block)
+            if kind in _NIF_SPHERE_TYPES:
+                center, radius = _bstri_shape_bounds(data, off, size)
+                for axis in range(3):
+                    low[axis] = min(low[axis], center[axis] - radius)
+                    high[axis] = max(high[axis], center[axis] + radius)
+                found = True
+            elif kind == 'NiTriShapeData':
+                points = _nitrishape_data_points(data, off, size)
+                if points is None:
+                    continue
+                for i in range(0, len(points), 3):
+                    for axis in range(3):
+                        low[axis] = min(low[axis], points[i + axis])
+                        high[axis] = max(high[axis], points[i + axis])
+                found = True
+        except Exception as exc:                      # noqa: BLE001 - malformed meshes are a report
+            _reason(reason, f'block {block}: {type(exc).__name__}: {exc}')
+            return None
+
+    if not found:
+        _reason(reason, 'no readable geometry bounds (no BSTriShape sphere or NiTriShapeData vertices)')
+        return None
+    radius = 0.5 * _math.dist(low, high)
+    return {'min': [float(v) for v in low], 'max': [float(v) for v in high], 'radius': float(radius)}
+
+
+def _model_origin(model: str, data_dir, notes: list[str]):
+    """(origin, extracted path or None, bounds or None) for a MODL path: loose file, BSA, or missing."""
+    import tempfile
+    from . import bsa
+
+    rel = model.replace('/', '\\').lstrip('\\')
+    data_dir = Path(data_dir)
+    candidates = [rel]
+    if not rel.lower().startswith('meshes\\'):
+        # MODL paths are often relative to Data\Meshes even though the archive/file path includes it
+        candidates.append('meshes\\' + rel)
+    for candidate in candidates:
+        loose = data_dir / Path(candidate.replace('\\', '/'))
+        if loose.is_file():
+            return {'type': 'loose', 'path': str(loose)}, loose, None
+
+    for archive in sorted(data_dir.glob('*.bsa')) + sorted(data_dir.glob('*.ba2')):
+        match = None
+        for candidate in candidates:
+            try:
+                names = bsa.list_files(archive, contains=candidate)
+            except Exception as exc:                  # noqa: BLE001 - no BSArch, a broken archive
+                notes.append(f'{archive.name}: {exc}')
+                names = []
+            match = next((n for n in names if n.replace('/', '\\').lower() == candidate.lower()), None)
+            if match is not None:
+                break
+        if match is None:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                written = bsa.extract(archive, tmp, names=[match])
+            except Exception as exc:                  # noqa: BLE001
+                notes.append(f'{archive.name}: {exc}')
+                continue
+            if not written:
+                notes.append(f'{archive.name}: {match} listed but not extracted')
+                continue
+            reasons: list[str] = []
+            bounds = nif_bounds(written[0], reasons)
+            notes.extend(reasons)
+            return {'type': 'bsa', 'archive': str(archive), 'member': match}, None, bounds
+    return None, None, None
+
+
+def inspect_model(editor_id: str, plugins, data_dir) -> dict:
+    """Everything known about one model record: the winning record, where its mesh lives, and bounds.
+
+    Looks the editor ID up through `search_models` (exact matches first), then resolves the MODL path
+    against loose files in `data_dir` and its BSA/BA2 archives. `missing_mesh` is True when neither
+    holds the file; `bounds` is None then or when the mesh has no readable geometry bounds, and
+    `notes` says why.
+    """
+    matches = search_models(editor_id, plugins, unique=True)
+    if not matches:
+        return {'editor_id': editor_id, 'error': f'no STAT/MSTT model record named {editor_id!r}'}
+    exact = [m for m in matches if m['editor_id'].lower() == editor_id.lower()]
+    result = dict(exact[0] if exact else matches[0])
+    notes: list[str] = []
+    origin, path, bounds = _model_origin(result['model'], data_dir, notes)
+    if path is not None:
+        bounds = nif_bounds(path, notes)
+    result['origin'] = origin
+    result['missing_mesh'] = origin is None
+    result['bounds'] = bounds
+    result['notes'] = notes
+    return result

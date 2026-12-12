@@ -27,10 +27,11 @@
     ifragment | DIAL | FLAGS | FILE | SCRIPT | FUNC
                                              attach a fragment to the last INFO of DIAL (INFO has no EDID);
                                              FLAGS: 1 = OnBegin, 2 = OnEnd
-    ref      | EDID | CELL | BASE | X Y Z | RX RY RZ | OPTS
-    refx     | EDID | FILE:FORMID | FILE:FORMID | X Y Z | RX RY RZ | OPTS   like ref, for exterior cells   place a reference, or update it to match: base,
-                                             position and rotation. OPTS: "-" or any of persistent, scale=N,
-                                             swap=TOKEN (material swap), radius=N (light radius override)
+    ref      | EDID | CELL | BASE | X Y Z | RX RY RZ | OPTS   place a reference, or update it to match: base,
+                                             position and rotation. CELL: an editor ID (interior cells) or
+                                             FILE:FORMID (exterior cells); BASE: FILE:FORMID or @EDID.
+                                             `refx` is kept as an alias. OPTS: "-" or any of persistent,
+                                             scale=N, swap=TOKEN (material swap), radius=N (light radius override)
     prune    | CELL | PREFIX                 delete this plugin's refs in CELL whose editor IDs start with PREFIX
                                              and that no ref operation above placed (taken out of the spec)
     unref    | EDID | CELL                   delete a placed reference if it exists
@@ -56,9 +57,11 @@ const
 
 var
   log, cache, refIdx, touched, made, built: TStringList;  // built: files selected by 'file' ops
+  ownRefs: TStringList;  // this plugin's references by editor ID, wherever xEdit has them
+  ownRefsFile: IInterface;
   cur, refCell: IInterface;
   lastRec: IInterface;  // 'LAST' token: the most recently created record (INFO has no EDID)
-  nErr, nOk: integer;
+  nErr, nOk, nApplied: integer;
 
 function Field(s: string; idx: integer): string;
 var
@@ -159,6 +162,9 @@ begin
   Result := r;
 end;
 
+// A record token: @EDID (searched in every loaded plugin), FILE:FORMID, or a plain editor ID. The plain form is
+// what an interior CELL looks like in a spec (`QASmoke`); exterior cells have no EDID and use FILE:FORMID. One
+// token for both keeps `ref` a single operation whatever the cell is.
 function Token(t: string): IInterface;
 var
   p: integer;
@@ -174,7 +180,9 @@ begin
       f := FileByName(Copy(t, 1, p - 1));
       if Assigned(f) then
         Result := RecordByFormID(f, (GetLoadOrder(f) shl 24) or StrToInt('$' + Copy(t, p + 1, Length(t))), True);
-    end;
+    end
+    else
+      Result := FindAny(t);
   end;
   if not Assigned(Result) then
     Err('unknown record ' + t);
@@ -561,6 +569,35 @@ begin
   IndexGroup(ChildGroup(cell));
 end;
 
+// Every reference this plugin has, by editor ID. xEdit moves a persistent reference into the worldspace's
+// persistent cell when it is marked persistent, so on the next run it is no longer under the cell the spec names
+// and a cell-only index would create it again (a duplicate on every re-run).
+procedure IndexOwnRefs;
+var
+  i: integer;
+  e: IInterface;
+begin
+  ownRefs.Clear;
+  for i := 0 to RecordCount(cur) - 1 do begin
+    e := RecordByIndex(cur, i);
+    if ((Signature(e) = 'REFR') or (Signature(e) = 'ACHR')) and (EditorID(e) <> '') then
+      ownRefs.AddObject(EditorID(e), e);
+  end;
+  ownRefsFile := cur;
+end;
+
+function FindOwnRef(edid: string): IInterface;
+var
+  i: integer;
+begin
+  Result := nil;
+  if not Assigned(ownRefsFile) or not Equals(ownRefsFile, cur) then
+    IndexOwnRefs;
+  i := ownRefs.IndexOf(edid);
+  if i >= 0 then
+    Result := ObjectToElement(ownRefs.Objects[i]);
+end;
+
 // OPTS: "-" or space-separated persistent, scale=N, swap=TOKEN (material swap), radius=N (light radius)
 function Opt(opts, key: string): string;
 var
@@ -594,6 +631,7 @@ procedure OpRefImpl(edid: string; cell, b: IInterface; pos, rot, opts: string);
 var
   r: IInterface;
   i: integer;
+  existing: boolean;
   before: string;
 begin
   if not Assigned(cell) or not Assigned(b) then
@@ -601,15 +639,24 @@ begin
   cell := InCur(cell);
   UseCell(cell);
   i := refIdx.IndexOf(edid);
-  if i >= 0 then
+  existing := i >= 0;
+  if existing then
     r := ObjectToElement(refIdx.Objects[i])
   else begin
-    r := Add(cell, 'REFR', True);
-    SetEditorID(r, edid);
-    if Opt(opts, 'persistent') <> '' then
-      SetIsPersistent(r, True);
-    refIdx.AddObject(edid, r);
-    log.Add('placed ' + edid);
+    r := FindOwnRef(edid);
+    if Assigned(r) then begin
+      existing := True;
+      refIdx.AddObject(edid, r);  // found where xEdit moved it (persistent cell); update in place
+    end
+    else begin
+      r := Add(cell, 'REFR', True);
+      SetEditorID(r, edid);
+      if Opt(opts, 'persistent') <> '' then
+        SetIsPersistent(r, True);
+      refIdx.AddObject(edid, r);
+      ownRefs.AddObject(edid, r);
+      log.Add('placed ' + edid);
+    end;
   end;
   if (Opt(opts, 'persistent') <> '') and not GetIsPersistent(r) then
     SetIsPersistent(r, True);
@@ -618,7 +665,7 @@ begin
   SetElementEditValues(r, 'NAME', IntToHex(GetLoadOrderFormID(b), 8));
   SetXYZ(r, 'DATA\Position', pos);
   SetXYZ(r, 'DATA\Rotation', rot);
-  if (i >= 0) and (before <> GetElementEditValues(r, 'NAME') + GetElementEditValues(r, 'DATA\Position\X') +
+  if existing and (before <> GetElementEditValues(r, 'NAME') + GetElementEditValues(r, 'DATA\Position\X') +
     GetElementEditValues(r, 'DATA\Position\Y') + GetElementEditValues(r, 'DATA\Rotation\Z')) then
     log.Add('updated ' + edid);
   SetOrRemove(r, 'XSCL', Opt(opts, 'scale'));
@@ -628,13 +675,9 @@ begin
   Remember(edid, r);
 end;
 
-// ref: CELL by editor ID (interior cells); refx: CELL as FILE:FORMID (exterior cells have no unique EDID).
+// ref (refx kept as an alias): CELL is an editor ID (interior cells) or FILE:FORMID (exterior cells); BASE is a
+// record token (FILE:FORMID or @EDID).
 procedure OpRef(edid, cellId, base, pos, rot, opts: string);
-begin
-  OpRefImpl(edid, Rec(cellId), Token(base), pos, rot, opts);
-end;
-
-procedure OpRefX(edid, cellId, base, pos, rot, opts: string);
 begin
   OpRefImpl(edid, Token(cellId), Token(base), pos, rot, opts);
 end;
@@ -942,14 +985,17 @@ end;
 function Initialize: integer;
 var
   spec, done: TStringList;
-  i: integer;
+  i, errBefore: integer;
   line, op: string;
 begin
   nOk := 0;
   nErr := 0;
+  nApplied := 0;
   log := TStringList.Create;
   cache := TStringList.Create;
   refIdx := TStringList.Create;
+  ownRefs := TStringList.Create;
+  ownRefs.Sorted := True;
   touched := TStringList.Create;
   built := TStringList.Create;
   made := TStringList.Create;
@@ -963,6 +1009,7 @@ begin
     if (Trim(line) = '') or (Copy(Trim(line), 1, 1) = '#') then
       Continue;
     op := Field(line, 0);
+    errBefore := nErr;
     if op = 'file' then OpFile(Field(line, 1))
     else if op = 'master' then AddMasterIfMissing(cur, Field(line, 1))
     else if op = 'header' then OpHeader(Field(line, 1), Field(line, 2))
@@ -975,8 +1022,7 @@ begin
     else if op = 'ifragment' then OpInfoFragment(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5))
     else if op = 'set' then OpSet(Field(line, 1), Field(line, 2), Field(line, 3))
     else if op = 'remove' then OpRemove(Field(line, 1), Field(line, 2))
-    else if op = 'ref' then OpRef(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))
-    else if op = 'refx' then OpRefX(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))
+    else if (op = 'ref') or (op = 'refx') then OpRef(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))
     else if op = 'unref' then OpUnref(Field(line, 1), Field(line, 2))
     else if op = 'prune' then OpPrune(Field(line, 1), Field(line, 2))
     else if op = 'prunerecords' then OpPruneRecords(Field(line, 1))
@@ -987,6 +1033,10 @@ begin
     else
       Err('unknown operation on line ' + IntToStr(i + 1) + ': ' + line);
     Inc(nOk);
+    // An operation that reported no error did what it was asked (an already-correct record still counts: the
+    // spec is a layout, and re-running it is how you prove the layout holds).
+    if nErr = errBefore then
+      Inc(nApplied);
     if i mod 50 = 0 then begin
       log.SaveToFile(OutDir + 'result.txt');
     end;
@@ -998,7 +1048,7 @@ begin
       FixOutOfRangeIDs(FileByIndex(i));
       FixNextObjectID(FileByIndex(i));
     end;
-  log.Insert(0, Format('%d operations, %d errors', [nOk, nErr]));
+  log.Insert(0, Format('%d operations, %d errors, %d applied', [nOk, nErr, nApplied]));
   log.SaveToFile(OutDir + 'result.txt');
   done := TStringList.Create;
   done.Add('ok');
@@ -1006,6 +1056,7 @@ begin
   done.Free;
   spec.Free;
   cache.Free;
+  ownRefs.Free;
   log.Free;
   Result := 0;
 end;

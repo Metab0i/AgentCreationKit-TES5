@@ -1037,6 +1037,20 @@ class CreationKit:
     def bright_light(self) -> None:
         self.menu('View/Bright Light')
 
+    def menu_checked(self, path: str) -> bool:
+        """Whether a checkable main-menu item is ticked ('View/Bright Light' is a toggle, not a setter)."""
+        cid = self.menu_items().get(path)
+        if cid is None:
+            raise CKError(f'menu item {path!r} not found')
+        state = user32.GetMenuState(user32.GetMenu(self.main), cid, 0x0)
+        return bool(state & 0x8)  # MF_CHECKED
+
+    def set_bright(self, on: bool = True) -> bool:
+        """Turn the render window's flat bright lighting on or off, whatever its current state, and report it."""
+        if self.menu_checked('View/Bright Light') != on:
+            self.menu('View/Bright Light')
+        return self.menu_checked('View/Bright Light')
+
     # ---------------------------------------------------------------- output
     def screenshot(self, path: str | Path, what: str = 'render') -> Path:
         """Save the render window (or 'main' for the whole CK) as a PNG. Brings the CK to the front."""
