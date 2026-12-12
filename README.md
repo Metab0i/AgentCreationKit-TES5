@@ -26,7 +26,7 @@ Install https://www.nexusmods.com/skyrimspecialedition/mods/175682 with Vortex (
 ```
 o2ctl mcp mount skylink -- dotnet "<game_dir>\Data\SKSE\Plugins\SkyLinkAI_Launcher\SkyLinkLauncher.dll"
 ```
-Launch via Vortex (`mcp__vortex_launch_game`) or `skse64_loader.exe`, then call WaitForSkyrim. For calls to run while the client has focus: `bAlwaysActive=1` in `Skyrim.ini` and windowed display (`bFull Screen=0`, `bBorderless=0`) in `SkyrimPrefs.ini`. `ack game` stays the fallback when SkyLink is not installed.
+Launch via Vortex (`mcp__vortex_launch_game`) or `skse64_loader.exe`, then call WaitForSkyrim. For calls to run while the client has focus: `bAlwaysActive=1` in `Skyrim.ini`, windowed display (`bFull Screen=0`, `bBorderless=0`, 1600x900) in `SkyrimPrefs.ini`, and `[Papyrus] bEnableLogging=1` + `bEnableTrace=1` for `Debug.Trace` proof. `start_new_game --cell X` can return a "Skyrim isn't responding" timeout while it has actually succeeded: confirm with GetCellInfo instead of retrying. `ack game` stays the fallback when SkyLink is not installed.
 
 ## Requirements
 
