@@ -19,6 +19,14 @@
     set      | EDID | PATH | VALUE           set a field by xEdit path, adding missing parts on the way;
                                              `MODL` is routed to `Model\MODL` (a model file name)
     remove   | EDID | PATH                   remove a field if present
+    qstage   | QUST | STAGE_INDEX | TEXT      add a quest stage (log text needs the CK: xEdit cannot add log entries)
+    qobj     | QUST | OBJ_INDEX | TEXT        add a quest objective with display text
+    fragment | QUST | STAGE | ENTRY | FILE | SCRIPT | FUNC
+                                             attach a Papyrus fragment to a quest stage: FILE/SCRIPT are the QF_ script,
+                                             FUNC the fragment function. Also adds the VMAD script entry.
+    ifragment | DIAL | FLAGS | FILE | SCRIPT | FUNC
+                                             attach a fragment to the last INFO of DIAL (INFO has no EDID);
+                                             FLAGS: 1 = OnBegin, 2 = OnEnd
     ref      | EDID | CELL | BASE | X Y Z | RX RY RZ | OPTS   place a reference, or update it to match: base,
                                              position and rotation. OPTS: "-" or any of persistent, scale=N,
                                              swap=TOKEN (material swap), radius=N (light radius override)
@@ -34,8 +42,9 @@
     prop     | EDID | SCRIPTNAME | NAME | TYPE | VALUE   set a script property. TYPE Object, Int32, Float, Bool or
                                              "Array of Object" (VALUE: tokens separated by commas)
 
-  Record tokens (SOURCE, BASE, values): @EDID (searched in every loaded plugin) or FILE:XXXXXX (an object ID in
-  that file, e.g. Skyrim.esm:0001F4A5). Anything else in a VALUE is used as is.
+  Record tokens (SOURCE, BASE, values): @EDID (searched in every loaded plugin), FILE:XXXXXX (an object ID in
+  that file, e.g. Skyrim.esm:0001F4A5) or LAST (the record the previous `new` created). Anything else in a VALUE is
+  used as is.
 }
 unit ACKBuild;
 
@@ -47,6 +56,7 @@ const
 var
   log, cache, refIdx, touched, made, built: TStringList;  // built: files selected by 'file' ops
   cur, refCell: IInterface;
+  lastRec: IInterface;  // 'LAST' token: the most recently created record (INFO has no EDID)
   nErr, nOk: integer;
 
 function Field(s: string; idx: integer): string;
@@ -213,6 +223,10 @@ end;
 
 function Rec(edid: string): IInterface;
 begin
+  if (edid = 'LAST') and Assigned(lastRec) then begin
+    Result := lastRec;
+    Exit;
+  end;
   Result := FindAny(edid);
   if not Assigned(Result) then
     Err('record not found: ' + edid);
@@ -311,7 +325,10 @@ begin
     g := ChildGroup(InCur(r));
     if not Assigned(g) then
       g := Add(InCur(r), sig, True);
-    r := Add(g, sig, True);
+    if (sig = 'INFO') and Assigned(g) and (ElementCount(g) > 0) then
+      r := ElementByIndex(g, ElementCount(g) - 1)  // INFO has no EDID: reuse the one this spec made
+    else
+      r := Add(g, sig, True);
   end else begin
     g := GroupBySignature(cur, sig);
     if not Assigned(g) then
@@ -319,6 +336,7 @@ begin
     r := Add(g, sig, True);
   end;
   SetEditorID(r, edid);
+  lastRec := r;
   Remember(edid, r);
   log.Add('new ' + sig + ' ' + edid);
 end;
@@ -349,6 +367,149 @@ begin
   // record links read back as 'EDID "Name" [SIG:ID]', so only check plain values
   if (Value(v) = v) and (GetEditValue(e) <> v) then
     log.Add('NOTE   ' + edid + ' \ ' + path + ' = "' + GetEditValue(e) + '" (asked "' + v + '")');
+end;
+
+function FindStage(q: IInterface; idx: integer): IInterface;
+var
+  stages, s: IInterface;
+  i: integer;
+begin
+  stages := ElementByPath(q, 'Stages');
+  if Assigned(stages) then
+    for i := 0 to ElementCount(stages) - 1 do begin
+      s := ElementByIndex(stages, i);
+      if Assigned(s) and (GetNativeValue(ElementByPath(s, 'INDX\Stage Index')) = idx) then begin
+        Result := s;
+        Exit;
+      end;
+    end;
+  Result := nil;
+end;
+
+procedure OpQStage(edid, idx, text: string);
+var
+  q, stages, st, les, le, f: IInterface;
+begin
+  q := InCur(Rec(edid));
+  if not Assigned(q) then Exit;
+  stages := Ensure(q, 'Stages');
+  if not Assigned(stages) then begin Err('cannot create Stages on ' + edid); Exit; end;
+  st := FindStage(q, StrToIntDef(idx, 0));
+  if not Assigned(st) then begin
+    // RArrayS creation leaves one default element (INDX 0): reuse it instead of leaving an empty stage behind
+    if (ElementCount(stages) = 1) and
+       (GetNativeValue(ElementByPath(ElementByIndex(stages, 0), 'INDX\Stage Index')) = 0) then
+      st := ElementByIndex(stages, 0)
+    else
+      st := Add(stages, 'Stage', True);
+  end;
+  SetNativeValue(ElementByPath(st, 'INDX\Stage Index'), StrToIntDef(idx, 0));
+  if text <> '' then begin
+    les := ElementByPath(st, 'Log Entries');
+    if not Assigned(les) then les := Add(st, 'Log Entries', True);
+    if not Assigned(les) then les := Add(st, 'Log Entry', True);
+    if not Assigned(les) then begin
+      log.Add('NOTE   ' + edid + ': xEdit cannot add Log Entries here (stage stays silent); add the text in the CK');
+      Exit;
+    end;
+    if ElementCount(les) > 0 then
+      le := ElementByIndex(les, 0)
+    else
+      le := Add(les, 'Log Entry', True);
+    if not Assigned(le) then begin Err('cannot create Log Entry on ' + edid); Exit; end;
+    SetNativeValue(ElementByPath(le, 'QSDT'), 0);
+    SetEditValue(ElementByPath(le, 'CNAM'), Value(text));
+  end;
+  log.Add('stage ' + idx + ' on ' + edid);
+end;
+
+procedure OpQObj(edid, idx, text: string);
+var
+  q, objs, ob, o: IInterface;
+  i: integer;
+begin
+  q := InCur(Rec(edid));
+  if not Assigned(q) then Exit;
+  objs := Ensure(q, 'Objectives');
+  ob := nil;
+  if Assigned(objs) then
+    for i := 0 to ElementCount(objs) - 1 do begin
+      o := ElementByIndex(objs, i);
+      if Assigned(o) and (GetNativeValue(ElementByPath(o, 'QOBJ')) = StrToIntDef(idx, 0)) then begin
+        ob := o;
+        Break;
+      end;
+    end;
+  if not Assigned(ob) and Assigned(objs) then begin
+    if (ElementCount(objs) = 1) and (GetNativeValue(ElementByPath(ElementByIndex(objs, 0), 'QOBJ')) = 0) then
+      ob := ElementByIndex(objs, 0)
+    else
+      ob := Add(objs, 'Objective', True);
+  end;
+  if not Assigned(ob) then begin Err('cannot create Objective on ' + edid); Exit; end;
+  SetNativeValue(ElementByPath(ob, 'QOBJ'), StrToIntDef(idx, 0));
+  SetNativeValue(ElementByPath(ob, 'FNAM'), 0);
+  SetEditValue(ElementByPath(ob, 'NNAM'), Value(text));
+  log.Add('objective ' + idx + ' on ' + edid);
+end;
+
+procedure OpFragment(edid, stage, entry, fname, sname, func: string);
+var
+  q, v, sf, frags, f, scr, se: IInterface;
+begin
+  q := InCur(Rec(edid));
+  if not Assigned(q) then Exit;
+  v := Ensure(q, 'VMAD');
+  sf := Ensure(v, 'Script Fragments');
+  if not Assigned(sf) then begin Err('cannot create Script Fragments on ' + edid); Exit; end;
+  SetNativeValue(ElementByPath(sf, 'Extra bind data version'), 2);
+  SetEditValue(ElementByPath(sf, 'FileName'), Value(fname));
+  scr := ElementByPath(v, 'Scripts');
+  if not Assigned(scr) then scr := Add(v, 'Scripts', True);
+  if Assigned(scr) then begin
+    se := Add(scr, 'Script', True);
+    if Assigned(se) then SetEditValue(ElementByPath(se, 'ScriptName'), Value(sname));
+  end;
+  frags := Ensure(sf, 'Fragments');
+  f := Add(frags, 'Fragment', True);
+  SetNativeValue(ElementByPath(f, 'Quest Stage'), StrToIntDef(stage, 0));
+  SetNativeValue(ElementByPath(f, 'Log Entry'), StrToIntDef(entry, 0));
+  SetEditValue(ElementByPath(f, 'ScriptName'), Value(sname));
+  SetEditValue(ElementByPath(f, 'FragmentName'), Value(func));
+  SetNativeValue(ElementByPath(sf, 'FragmentCount'), ElementCount(frags));
+  log.Add('fragment ' + func + ' on ' + edid + ' stage ' + stage);
+end;
+
+procedure OpInfoFragment(dial, flags, fname, sname, func: string);
+var
+  d, g, i, v, sf, frags, f, scr, se: IInterface;
+begin
+  d := InCur(Rec(dial));
+  if not Assigned(d) then Exit;
+  g := ChildGroup(d);
+  if not Assigned(g) or (ElementCount(g) = 0) then begin
+    Err('no INFO under ' + dial + ' to attach a fragment to');
+    Exit;
+  end;
+  i := ElementByIndex(g, ElementCount(g) - 1);
+  if not Assigned(i) then Exit;
+  v := Ensure(i, 'VMAD');
+  scr := ElementByPath(v, 'Scripts');
+  if not Assigned(scr) then scr := Add(v, 'Scripts', True);
+  if Assigned(scr) then begin
+    se := Add(scr, 'Script', True);
+    if Assigned(se) then SetEditValue(ElementByPath(se, 'ScriptName'), Value(sname));
+  end;
+  sf := Ensure(v, 'Script Fragments');
+  if not Assigned(sf) then begin Err('cannot create Script Fragments on ' + dial); Exit; end;
+  SetNativeValue(ElementByPath(sf, 'Extra bind data version'), 2);
+  SetNativeValue(ElementByPath(sf, 'Flags'), StrToIntDef(flags, 0));
+  SetEditValue(ElementByPath(sf, 'FileName'), Value(fname));
+  frags := Ensure(sf, 'Fragments');
+  f := Add(frags, 'Fragment', True);
+  SetEditValue(ElementByPath(f, 'ScriptName'), Value(sname));
+  SetEditValue(ElementByPath(f, 'FragmentName'), Value(func));
+  log.Add('fragment ' + func + ' on ' + dial);
 end;
 
 procedure OpRemove(edid, path: string);
@@ -798,6 +959,10 @@ begin
     else if op = 'copy' then OpCopy(Field(line, 1), Field(line, 2))
     else if op = 'override' then OpOverride(Field(line, 1))
     else if op = 'new' then OpNew(Field(line, 1), Field(line, 2), Field(line, 3))
+    else if op = 'qstage' then OpQStage(Field(line, 1), Field(line, 2), Field(line, 3))
+    else if op = 'qobj' then OpQObj(Field(line, 1), Field(line, 2), Field(line, 3))
+    else if op = 'fragment' then OpFragment(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))
+    else if op = 'ifragment' then OpInfoFragment(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5))
     else if op = 'set' then OpSet(Field(line, 1), Field(line, 2), Field(line, 3))
     else if op = 'remove' then OpRemove(Field(line, 1), Field(line, 2))
     else if op = 'ref' then OpRef(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))

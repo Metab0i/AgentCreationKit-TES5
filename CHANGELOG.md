@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- Quests: `qstage | QUST | INDEX | TEXT` adds a stage, `qobj | QUST | INDEX | TEXT` an objective. A stage can stay
+  silent: xEdit refuses to add Log Entries array elements, so the log text must be typed in the CK (the run logs a
+  NOTE instead of failing).
+- Fragments: `fragment | QUST | STAGE | ENTRY | FILE | SCRIPT | FUNC` and `ifragment | DIAL | FLAGS | FILE | SCRIPT |
+  FUNC` write the VMAD Script Fragments section and the matching VMAD script entry. Verified by decoding the saved
+  VMAD bytes against xEdit's wbVMADFragmentedQUST/INFO layout and by loading the plugin in the CK.
+- `new` records remember `LAST`, so operations can address a record that has no editor ID (INFO).
+- Known limits: fragment execution in game is untested; vertex-level navmesh editing (CK UI); MO2.
+
 ## 1.3.0
 
 - DDS creation: `ack asset dds FILE --out OUT [--format BC7_UNORM] [--mips N] [--srgb]` wraps Texconv (found next to
