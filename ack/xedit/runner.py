@@ -255,6 +255,21 @@ def run(script: str, target: str, *, save: bool = False, masters: list[str] | No
         report.outcome = 'done' if done_file.exists() else 'crashed'
     report.events = [asdict(e) for e in watcher.events]
     report.unknown_dialogs = [asdict(e) for e in watcher.unknown]
+    if save and report.outcome == 'done':
+        try:
+            from ..plugin.vmad import add_quest_log_entries, fix_quest_fragments
+            spec = (params or {}).get('SPEC', '')
+            entries = []
+            if spec and Path(spec).exists():
+                for line in Path(spec).read_text(encoding='utf8').splitlines():
+                    parts = [x.strip() for x in line.split('|')]
+                    if len(parts) >= 4 and parts[0] == 'qstage' and parts[3] and not parts[0].startswith('#'):
+                        entries.append((parts[1], int(parts[2]), parts[3]))
+            if entries:
+                report.fragment_flags = add_quest_log_entries(cfg.data_path(target), entries) or report.fragment_flags
+            report.fragment_flags = fix_quest_fragments(cfg.data_path(target)) or report.fragment_flags
+        except Exception as e:  # a fragment-less plugin is fine; only report a real failure
+            report.failure = f'fragment flag fix failed: {e}'
     if save:
         report.unsaved = _move_unsaved([target] + list(also_load or []), cfg, t0, out)
         if report.unsaved and report.outcome == 'done':

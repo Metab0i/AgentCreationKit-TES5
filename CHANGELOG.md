@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- After a save run, the runner finishes the quest authoring xEdit cannot: it sets the Script Fragments bound flag (0 -> 1)
+  and inserts the stage log entry (QSDT + CNAM) for every `qstage` with text in the spec.
+- Verified end to end in game: a compiled `QF_<quest>_<id>` fragment with `Debug.Trace` fired on `startquest` +
+  `setstage`, and the trace landed in `Papyrus.0.log`.
+- Tests: VMAD flag fix and log-entry insertion (idempotent) added to the unit suite.
+
 ## 1.4.0
 
 - Quests: `qstage | QUST | INDEX | TEXT` adds a stage, `qobj | QUST | INDEX | TEXT` an objective. A stage can stay
