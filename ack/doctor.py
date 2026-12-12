@@ -74,7 +74,7 @@ def steam_game_dirs(folder_name: str) -> list[Path]:
 
 def _no_config(r: Report, path: Path) -> None:
     r.fail(f'no {path.name}', f'copy config.example.json to {path.name} and fill it in '
-           f'(the paths below help); ask the user where their xEdit (FO4Edit.exe) is')
+           f'(the paths below help); ask the user where their xEdit is')
     for g in games.GAMES.values():
         for d in steam_game_dirs(g.name):
             r.add('INFO', f'{g.name} ("game": "{g.key}"): "game_dir": "{d.as_posix()}"')
@@ -101,8 +101,6 @@ def check(path: Path = config.CONFIG_FILE) -> Report:
         return r
     g = cfg.game
     r.ok(f'game profile "{g.key}" ({g.name}); verified with ack: {", ".join(g.verified) or "nothing yet"}')
-    if g.key != 'fo4':
-        r.warn(f'{g.name} is not verified like Fallout 4', 'treat first runs with care; see "Other games" in README')
     _game(r, cfg)
     _xedit(r, cfg)
     (r.ok if _writable(cfg.work_dir) else r.fail)(f'work_dir {cfg.work_dir}' +
