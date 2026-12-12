@@ -14,8 +14,10 @@
                                              `set` its fields. Kept if the plugin already overrides it. @EDID copies
                                              the original record; FILE:XXXXXX copies that file's version of it.
                                              (`set` on a master's record also overrides it; `override` says so)
-    new      | SIG | NEW_EDID                create an empty record
-    set      | EDID | PATH | VALUE           set a field by xEdit path, adding missing parts on the way
+    new      | SIG | NEW_EDID | PARENT     create an empty record; with PARENT it goes in that record's child
+                                             group (INFO under DIAL, ...). INFO has no editor ID: use its form ID.
+    set      | EDID | PATH | VALUE           set a field by xEdit path, adding missing parts on the way;
+                                             `MODL` is routed to `Model\MODL` (a model file name)
     remove   | EDID | PATH                   remove a field if present
     ref      | EDID | CELL | BASE | X Y Z | RX RY RZ | OPTS   place a reference, or update it to match: base,
                                              position and rotation. OPTS: "-" or any of persistent, scale=N,
