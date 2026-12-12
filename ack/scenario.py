@@ -33,6 +33,7 @@ class StepResult:
     ok: bool
     detail: str = ''
     seconds: float = 0.0
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -142,6 +143,11 @@ def execute(step: dict, ctx: Context, base: Path, timeout: float = 900) -> StepR
             ctx.ck.load([step['plugin']], active=step['plugin'])
             ctx.ck.open_cell(step['cell'])
             return StepResult(kind, True, f'{step["plugin"]}: {step["cell"]}', time.time() - started)
+        if kind == 'ck.exterior':
+            if not ctx.ck:
+                return StepResult(kind, False, 'ck.exterior without ck.open')
+            ctx.ck.open_exterior(step['worldspace'], int(step.get('x', 0)), int(step.get('y', 0)))
+            return StepResult(kind, True, f'{step["worldspace"]} {step.get("x", 0)},{step.get("y", 0)}', time.time() - started)
         if kind == 'ck.navmesh':
             if not ctx.ck:
                 return StepResult(kind, False, 'ck.navmesh without ck.open')
@@ -200,8 +206,12 @@ def run(path: Path, *, cfg: config_mod.Config | None = None, json_out: bool = Fa
     ctx = Context(cfg)
     failed = False
     try:
+        seen = 0
         for step in steps:
             result = execute(step, ctx, path.parent)
+            if ctx.ck:
+                result.warnings = ctx.ck.warning_log[seen:]
+                seen = len(ctx.ck.warning_log)
             ctx.results.append(result)
             if not json_out:
                 print(f"{'OK  ' if result.ok else 'FAIL'} {result.seconds:5.1f}s {result.kind}: {result.detail}")

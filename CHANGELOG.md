@@ -11,3 +11,14 @@
 - Verified: full smoke scenario (CK navmesh, compact, launch, in-game cell/player assertions) on Skyrim SE 1.7.104.
 - Known limits: exterior/worldspace cells and manual navmesh editing are untested; BSA reading and model/texture
   editing are not implemented; MO2 is untested.
+
+## 1.1.0
+
+- BSA reading: `ack bsa list/extract` through BSArch64, verified against the vanilla 5891-file textures archive.
+- Assets: `ack asset info` (DDS header) and `ack asset textures` (NIF texture paths).
+- Exterior cells: `ack ck worldspaces`, `ack ck exterior <worldspace> --x --y` via the Cell View X/Y fields + Go,
+  verified on Tamriel 0,0; scenario step `ck.exterior`.
+- Warnings as events: the CK Warnings window is read into `warning_log`, printed to stderr, included in scenario
+  JSON, and modal warnings are answered; `ack ck navmesh-check/navmesh-remove/navmesh-draw` expose NavMesh menus.
+- Known limits: vertex-level navmesh editing stays in the CK UI; MO2 untested; texture/model contents are read,
+  not edited.

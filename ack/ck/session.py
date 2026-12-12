@@ -21,6 +21,7 @@ from __future__ import annotations
 import ctypes
 import math
 import re
+import sys
 import time
 from ctypes import wintypes as W
 from dataclasses import dataclass
@@ -158,6 +159,8 @@ class CreationKit:
         dpi = ctypes.windll.user32.GetDpiForSystem() if hasattr(ctypes.windll.user32, 'GetDpiForSystem') else 96
         self.dpi_scale = dpi / 96.0
         self._menu = None
+        self.warning_log: list[str] = []
+        self._warning_seen = 0
 
     # ---------------------------------------------------------------- windows
     def windows(self, visible_only: bool = True) -> list[win32.Window]:
@@ -282,6 +285,9 @@ class CreationKit:
         all' stops the next warning of that kind from stopping the run. Returns True when it answered."""
         if title != 'Warning':
             return False
+        message = ' | '.join(text[:300] for text in texts if text and text != '...')
+        self.warning_log.append(f'{title}: {message}')
+        print(f'WARNING {title}: {message}', file=sys.stderr, flush=True)
         for text in ('Yes to all', 'Yes', 'OK'):
             try:
                 self.press(hwnd, text)
@@ -289,6 +295,36 @@ class CreationKit:
                 continue
             return True
         return False
+
+    def warnings(self) -> list[str]:
+        """Lines currently in the CK's docked Warnings window."""
+        for w in self.windows():
+            if w.cls == '#32770' and w.title == 'Warnings':
+                rows = []
+                for c in w.controls:
+                    if c.cls == 'SysListView32':
+                        rows += [self.remote.lv_text(c.hwnd, i) for i in range(self.remote.lv_count(c.hwnd))]
+                return rows
+        return []
+
+    def new_warnings(self) -> list[str]:
+        rows = self.warnings()
+        fresh = rows[self._warning_seen:]
+        self._warning_seen = len(rows)
+        for row in fresh:
+            self.warning_log.append(row)
+            print(f'WARNING {row}', file=sys.stderr, flush=True)
+        return fresh
+
+    def drain_warnings(self) -> list[str]:
+        """Collect new Warnings-window lines and answer any modal 'Warning' dialog."""
+        found = self.new_warnings()
+        for w in self.windows():
+            if w.cls == '#32770' and w.title == 'Warning':
+                texts = [c.text for c in win32.child_controls(w.hwnd) if c.text]
+                if self.answer_warning(w.hwnd, w.title, texts):
+                    found.append(texts[0] if texts else 'Warning')
+        return found
 
     def answer_startup(self, hwnd: int, title: str, texts: list[str]) -> bool:
         """First run: the CK offers to unpack its script sources. Accepting runs a shell copy that can stop on a
@@ -499,6 +535,7 @@ class CreationKit:
         if not force and not (state and state.pid == self.pid):
             raise CKError("this Creation Kit was not started by ack (python -m ack ck launch): closing it without "
                           "saving could lose someone's work. Close it by hand, or force it.")
+        self.drain_warnings()
         events, seen = [], set()
         win32.close(self.main)
         t0, retried, outcome = time.time(), False, None
@@ -548,9 +585,61 @@ class CreationKit:
                     self.answer_warning(w.hwnd, w.title, [c.text for c in w.controls if c.text])
             if win32._text(self.render).replace('_', '').startswith(want + ' '):
                 self.wait_idle(timeout, settle=1)
+                self.drain_warnings()
                 return
             time.sleep(0.5)
         raise CKError(f'cell {editor_id} did not load')
+
+    def _worldspace_combo(self) -> int:
+        combos = [c for c in win32.child_controls(self.cell_view) if c.cls.startswith('ComboBox')]
+        if not combos:
+            raise CKError('the Cell View has no worldspace selector')
+        return max(combos, key=lambda c: self.remote.cb_count(c.hwnd)).hwnd
+
+    def worldspaces(self) -> list[str]:
+        cb = self._worldspace_combo()
+        return [self.remote.cb_text(cb, i) for i in range(self.remote.cb_count(cb))]
+
+    def select_worldspace(self, name: str, timeout: float = 15) -> None:
+        cb = self._worldspace_combo()
+        names = self.worldspaces()
+        row = next((i for i, n in enumerate(names) if n.strip().lower() == name.strip().lower()), None)
+        if row is not None:
+            self.remote.cb_select(cb, row)
+        elif self.remote.cb_select_string(cb, name) < 0:
+            raise CKError(f'worldspace {name!r} not in the selector')
+        parent, cid = user32.GetParent(cb), user32.GetDlgCtrlID(cb)
+        user32.SendMessageW(parent, 0x0111, (1 << 16) | (cid & 0xFFFF), cb)  # WM_COMMAND, CBN_SELCHANGE
+        end = time.time() + timeout
+        while time.time() < end:
+            if self.remote.cb_current(cb) >= 0:
+                return
+            time.sleep(0.2)
+        raise CKError(f'worldspace {name} was not selected')
+
+    def _set_window_text(self, hwnd: int, text: str) -> None:
+        buf = ctypes.create_unicode_buffer(text)
+        user32.SendMessageW(hwnd, 0x000C, 0, ctypes.addressof(buf))  # WM_SETTEXT with a local buffer
+
+    def open_exterior(self, worldspace: str, x: int = 0, y: int = 0, timeout: float = 180) -> None:
+        """Load an exterior cell by worldspace and grid coordinates, through the Cell View X/Y fields + Go."""
+        self.select_worldspace(worldspace)
+        controls = {user32.GetDlgCtrlID(c.hwnd): c.hwnd for c in win32.child_controls(self.cell_view)}
+        xedit, yedit, go = controls.get(5283), controls.get(5099), controls.get(3681)
+        if not (xedit and yedit and go):
+            raise CKError('the Cell View X/Y/Go controls are not available')
+        before = win32._text(self.render)
+        self._set_window_text(xedit, str(x))
+        self._set_window_text(yedit, str(y))
+        user32.SendMessageW(go, 0x00F5, 0, 0)  # BM_CLICK
+        end = time.time() + timeout
+        while time.time() < end:
+            time.sleep(0.5)
+            if win32._text(self.render) != before:
+                self.wait_idle(120, settle=1)
+                self.drain_warnings()
+                return
+        raise CKError(f'cell {worldspace} {x}, {y} did not load')
 
     def references(self) -> list[tuple[str, str, str]]:
         """(editor ID or base name, form ID, type) for every reference in the loaded cell."""

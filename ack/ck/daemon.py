@@ -279,6 +279,12 @@ class Daemon:
                 return {'ok': True, 'title': ck.title, 'events': events}
             elif name == 'cell':
                 ck.open_cell(cmd['editor_id'], float(cmd.get('timeout', 300)))
+            elif name == 'worldspaces':
+                return {'ok': True, 'worldspaces': ck.worldspaces()}
+            elif name == 'exterior':
+                ck.open_exterior(cmd['worldspace'], int(cmd.get('x', 0)), int(cmd.get('y', 0)),
+                                 float(cmd.get('timeout', 300)))
+                return {'ok': True, 'cell': ck.status().cell}
                 return {'ok': True, 'cell': ck.status().cell}
             elif name == 'arrange':
                 ck.arrange(tuple(cmd['region']) if cmd.get('region') else None)

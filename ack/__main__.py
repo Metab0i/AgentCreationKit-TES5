@@ -259,6 +259,37 @@ def cmd_plugin_check(a):
     return 0 if report.ok else 1
 
 
+def cmd_bsa(a):
+    from . import bsa
+    try:
+        exe = Path(a.bsarch) if a.bsarch else None
+        if a.action == 'list':
+            for name in bsa.list_files(a.archive, a.filter or '', exe):
+                print(name)
+        else:
+            written = bsa.extract(a.archive, a.out, a.file or None, exe)
+            print(f'{len(written)} file(s) -> {a.out}')
+    except (OSError, bsa.ArchiveError) as e:
+        print(f'error: {e}')
+        return 1
+    return 0
+
+
+def cmd_asset(a):
+    from . import asset
+    try:
+        p = Path(a.file)
+        if a.action == 'textures':
+            for name in asset.nif_textures(p):
+                print(name)
+        else:
+            print(asset.info(p))
+    except (OSError, ValueError, IndexError) as e:
+        print(f'error: {e}')
+        return 1
+    return 0
+
+
 def cmd_package(a):
     from . import config
     from .package import package
@@ -326,6 +357,11 @@ def cmd_ck(a, ck=None):
     elif c == 'cell':
         ck.open_cell(a.editor_id)
         print(ck.status().cell)
+    elif c == 'worldspaces':
+        print('\n'.join(ck.worldspaces()))
+    elif c == 'exterior':
+        ck.open_exterior(a.worldspace, a.x, a.y)
+        print(ck.status().cell)
     elif c == 'refs':
         for edid, fid, typ in ck.references():
             print(f'{fid}  {typ:14} {edid}')
@@ -371,6 +407,12 @@ def cmd_ck(a, ck=None):
         result = ck.compact_form_ids(a.plugin, a.masters)
         print(result.message)
         return _print_save(result)
+    elif c == 'navmesh-check':
+        ck.menu('NavMesh/Check NavMeshes')
+    elif c == 'navmesh-remove':
+        ck.menu('NavMesh/Remove Cell NavMeshes')
+    elif c == 'navmesh-draw':
+        ck.menu('NavMesh/Navmesh Draw Mode')
     elif c == 'navmesh':
         for title, texts in ck.generate_navmesh():
             print(f'dialog {title!r}: {" | ".join(texts)}')
@@ -501,6 +543,28 @@ def build_parser() -> argparse.ArgumentParser:
     pk.add_argument('--keep', action='store_true', help='keep the staging folder')
     pk.set_defaults(func=cmd_package)
 
+    b = sub.add_parser('bsa', help='list or extract a BSA archive through BSArch64').add_subparsers(
+        dest='action', required=True)
+    bl = b.add_parser('list', help='list files (paths as stored)')
+    bl.add_argument('archive')
+    bl.add_argument('--filter', help='only paths containing this text')
+    bl.add_argument('--bsarch', help='path to BSArch64.exe')
+    bl.set_defaults(func=cmd_bsa)
+    bx = b.add_parser('extract', help='unpack the archive')
+    bx.add_argument('archive')
+    bx.add_argument('out')
+    bx.add_argument('--file', action='append', default=[], metavar='PATH', help='keep only this stored path')
+    bx.add_argument('--bsarch', help='path to BSArch64.exe')
+    bx.set_defaults(func=cmd_bsa)
+
+    ast = sub.add_parser('asset', help='inspect DDS/NIF files').add_subparsers(dest='action', required=True)
+    ai = ast.add_parser('info', help='size/format of a DDS, texture references of a NIF')
+    ai.add_argument('file')
+    ai.set_defaults(func=cmd_asset)
+    at = ast.add_parser('textures', help='texture paths referenced by a NIF')
+    at.add_argument('file')
+    at.set_defaults(func=cmd_asset)
+
     t = sub.add_parser('test', help='run a scenario: xEdit build, CK navmesh/save, live game assertions via SkyLink')
     t.add_argument('scenario', help='.toml (Python 3.11+) or .json scenario')
     t.add_argument('--json', action='store_true', help='machine-readable result')
@@ -560,6 +624,11 @@ def build_parser() -> argparse.ArgumentParser:
     l_ = k.add_parser('load', help='File > Data: load exactly these plugins')
     l_.add_argument('plugins', nargs='+')
     l_.add_argument('--active')
+    k.add_parser('worldspaces', help='list the worldspaces in the Cell View selector')
+    ex = k.add_parser('exterior', help='open an exterior cell by worldspace and grid coordinates')
+    ex.add_argument('worldspace')
+    ex.add_argument('--x', type=int, default=0)
+    ex.add_argument('--y', type=int, default=0)
     c_ = k.add_parser('cell', help='open an interior cell in the render window')
     c_.add_argument('editor_id')
     k.add_parser('refs', help='references in the loaded cell')
@@ -586,6 +655,9 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument('values', nargs='*')
     sv = k.add_parser('save', help='File > Save, then check the saved plugin (masters, navmesh index, light IDs)')
     k.add_parser('navmesh', help='Recast navmesh for the loaded cell, then finalize')
+    k.add_parser('navmesh-check', help='run NavMesh > Check NavMeshes on the loaded cell')
+    k.add_parser('navmesh-remove', help='remove the loaded cell navmeshes (destructive; saves later)')
+    k.add_parser('navmesh-draw', help='toggle NavMesh > Navmesh Draw Mode')
     co = k.add_parser('compact', help='Compact Active File Form IDs (renumbers a CK-edited ESL into its ID range). '
                                       'It writes the file itself, so it is checked like save')
     for p_ in (sv, co):

@@ -20,12 +20,17 @@ kernel32.ReadProcessMemory.argtypes = [W.HANDLE, ctypes.c_void_p, ctypes.c_void_
 kernel32.WriteProcessMemory.argtypes = kernel32.ReadProcessMemory.argtypes
 kernel32.CloseHandle.argtypes = [W.HANDLE]
 
+win32.user32.SendMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+win32.user32.SendMessageW.restype = ctypes.c_ssize_t
+win32.user32.SendMessageA.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+win32.user32.SendMessageA.restype = ctypes.c_ssize_t
 send = win32.user32.SendMessageW
 
 PROCESS_VM = 0x0008 | 0x0010 | 0x0020 | 0x0400  # VM_OPERATION | VM_READ | VM_WRITE | QUERY_INFORMATION
 LVM_GETITEMCOUNT, LVM_GETITEMRECT, LVM_ENSUREVISIBLE = 0x1004, 0x100E, 0x1013
 LVM_SETITEMSTATE, LVM_GETITEMTEXTW, LVM_GETITEMW = 0x102B, 0x1073, 0x104B
 SB_GETPARTS, SB_GETTEXTLENGTHW, SB_GETTEXTW = 0x0406, 0x040C, 0x040D
+CB_GETCOUNT, CB_GETCURSEL, CB_GETLBTEXT, CB_SETCURSEL = 0x0146, 0x0147, 0x0148, 0x014E
 TEXT_AT = 4096  # offset of the text buffer inside the remote block
 
 
@@ -110,6 +115,33 @@ class Remote:
     def lv_select(self, lv: int, item: int) -> None:
         self.write(0, LVITEM(stateMask=0x3, state=0x3))  # LVIS_SELECTED | LVIS_FOCUSED
         send(lv, LVM_SETITEMSTATE, item, self.mem)
+
+    # --- combo boxes (the Cell View worldspace selector)
+    def cb_count(self, cb: int) -> int:
+        return send(cb, CB_GETCOUNT, 0, 0)
+
+    def cb_text(self, cb: int, item: int) -> str:
+        # Combo text is marshaled back into the caller's process, so the buffer must be local, not remote.
+        if send(cb, 0x0149, item, 0) <= 0:  # CB_GETLBTEXTLEN
+            return ''
+        buf = ctypes.create_unicode_buffer(512)
+        send(cb, CB_GETLBTEXT, item, ctypes.addressof(buf))
+        return buf.value.strip()
+
+    def cb_current(self, cb: int) -> int:
+        return send(cb, CB_GETCURSEL, 0, 0)
+
+    def cb_select(self, cb: int, item: int) -> None:
+        send(cb, CB_SETCURSEL, item, 0)
+
+    def write_text(self, text: str, offset: int = TEXT_AT) -> None:
+        buf = ctypes.create_string_buffer(text.encode('utf-16-le') + b'\x00\x00')
+        kernel32.WriteProcessMemory(self.process, self.mem + offset, buf, ctypes.sizeof(buf), None)
+
+    def cb_select_string(self, cb: int, text: str) -> int:
+        """Select an entry by its text (owner-drawn combos do not answer CB_GETLBTEXT)."""
+        self.write_text(text)
+        return send(cb, 0x014D, -1, self.mem + TEXT_AT)  # CB_SELECTSTRING
 
     # --- tree views
     def tv_text(self, tv: int, item: int) -> str:
