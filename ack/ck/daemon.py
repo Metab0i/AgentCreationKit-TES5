@@ -117,6 +117,13 @@ class Daemon:
         while not self._stop:
             self.wake.wait(0.5)
             self.wake.clear()
+            # Answer dialogs even while a blocking command holds the lock: a warning the command is waiting on
+            # otherwise deadlocks the daemon until the command times out.
+            try:
+                if self.ck is not None:
+                    self._handle_dialogs()
+            except Exception:
+                traceback.print_exc()
             try:
                 self.refresh()
             except Exception:
@@ -236,6 +243,13 @@ class Daemon:
                             continue
                         self.emit('answered', title=title, texts=texts, button=button)
                         break
+            elif title == 'Warnings':
+                self._answered.add(w.hwnd)
+                try:
+                    self.ck.press(w.hwnd, 'Clear')
+                except CKError:
+                    self._answered.discard(w.hwnd)
+                self.emit('answered', title=title, texts=texts, button='Clear')
             elif title == 'Script Source Extraction':
                 self._answered.add(w.hwnd)
                 self.ck.press(w.hwnd, 'No')

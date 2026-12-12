@@ -51,6 +51,7 @@ class RunReport:
     saved_to: str = ''              # save runs: where the target plugin is now (under MO2: which mod, or overwrite)
     failure: str = ''               # the error xEdit showed, when a known error dialog stopped the run
     unsaved: list = field(default_factory=list)  # <plugin>.save.<time> files a failed save left, moved here
+    fragment_flags: int = 0          # quest fragments the post-save pass completed (flag + log entry)
 
     def summary(self) -> str:
         lines = [f'{self.script} on {self.target}: {self.outcome} in {self.seconds:.0f}s (save={self.save})']

@@ -27,7 +27,8 @@
     ifragment | DIAL | FLAGS | FILE | SCRIPT | FUNC
                                              attach a fragment to the last INFO of DIAL (INFO has no EDID);
                                              FLAGS: 1 = OnBegin, 2 = OnEnd
-    ref      | EDID | CELL | BASE | X Y Z | RX RY RZ | OPTS   place a reference, or update it to match: base,
+    ref      | EDID | CELL | BASE | X Y Z | RX RY RZ | OPTS
+    refx     | EDID | FILE:FORMID | FILE:FORMID | X Y Z | RX RY RZ | OPTS   like ref, for exterior cells   place a reference, or update it to match: base,
                                              position and rotation. OPTS: "-" or any of persistent, scale=N,
                                              swap=TOKEN (material swap), radius=N (light radius override)
     prune    | CELL | PREFIX                 delete this plugin's refs in CELL whose editor IDs start with PREFIX
@@ -589,14 +590,12 @@ begin
 end;
 
 // Place a reference, or bring an existing one in line with the spec (base, position, rotation, options).
-procedure OpRef(edid, cellId, base, pos, rot, opts: string);
+procedure OpRefImpl(edid: string; cell, b: IInterface; pos, rot, opts: string);
 var
-  cell, b, r: IInterface;
+  r: IInterface;
   i: integer;
   before: string;
 begin
-  cell := Rec(cellId);
-  b := Token(base);
   if not Assigned(cell) or not Assigned(b) then
     Exit;
   cell := InCur(cell);
@@ -627,6 +626,17 @@ begin
   SetOrRemove(r, 'XRDS', Opt(opts, 'radius'));
   touched.Add(edid);
   Remember(edid, r);
+end;
+
+// ref: CELL by editor ID (interior cells); refx: CELL as FILE:FORMID (exterior cells have no unique EDID).
+procedure OpRef(edid, cellId, base, pos, rot, opts: string);
+begin
+  OpRefImpl(edid, Rec(cellId), Token(base), pos, rot, opts);
+end;
+
+procedure OpRefX(edid, cellId, base, pos, rot, opts: string);
+begin
+  OpRefImpl(edid, Token(cellId), Token(base), pos, rot, opts);
 end;
 
 // Delete this plugin's references in the cell whose editor IDs start with PREFIX and were not placed by this
@@ -966,6 +976,7 @@ begin
     else if op = 'set' then OpSet(Field(line, 1), Field(line, 2), Field(line, 3))
     else if op = 'remove' then OpRemove(Field(line, 1), Field(line, 2))
     else if op = 'ref' then OpRef(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))
+    else if op = 'refx' then OpRefX(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5), Field(line, 6))
     else if op = 'unref' then OpUnref(Field(line, 1), Field(line, 2))
     else if op = 'prune' then OpPrune(Field(line, 1), Field(line, 2))
     else if op = 'prunerecords' then OpPruneRecords(Field(line, 1))
