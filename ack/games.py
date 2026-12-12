@@ -21,7 +21,6 @@ class Game:
     loader: str = ''                    # the script extender's loader in the game folder, used when present
     ck_exe: str = 'CreationKit.exe'
     ck_window_class: str | None = None  # the CK main window's class; None = ack.ck not checked for this game
-    ck_status_camera: bool = True       # the CK status bar shows the camera position (FO4 does; Skyrim's CK 2.0 does not)
     my_games: str = ''                  # folder under Documents/My Games
     custom_ini: str = ''                # the user ini that overrides the game's defaults
     light_plugins: bool = True          # ESL-flagged plugins exist
@@ -61,7 +60,7 @@ GAMES = {g.key: g for g in [
     Game('sse', 'Skyrim Special Edition',
          ('Skyrim.esm', 'Update.esm', 'Dawnguard.esm', 'HearthFires.esm', 'Dragonborn.esm'),
          'SSEEdit.exe', '-sse', exe='SkyrimSE.exe', window_class='Skyrim Special Edition',
-         ck_window_class='Creation Kit', ck_status_camera=False, loader='skse64_loader.exe',
+         ck_window_class='Creation Kit', loader='skse64_loader.exe',
          my_games='Skyrim Special Edition', custom_ini='SkyrimCustom.ini',
          papyrus_sources='Source/Scripts', papyrus_flags='TESV_Papyrus_Flags.flg', papyrus_release=('-optimize',),
          # HEDR 1.71 (game 1.6.1130 and later) opens object IDs below 0x800, per xEdit.

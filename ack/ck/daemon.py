@@ -172,6 +172,7 @@ class Daemon:
                 'render': win32._text(self.ck.render),
                 'cell': st.cell,
                 'selection': st.selection,
+                'camera': st.camera,
                 'status': st.raw,
                 'dialogs': self.dialogs(),
                 'windows': windows,
@@ -311,6 +312,10 @@ class Daemon:
                 return {'ok': True, 'path': str(p)}
             elif name == 'camera':
                 return {'ok': True, 'camera': ck.camera()}
+            elif name == 'look':
+                ck.focus()
+                pivot = ck.look(float(cmd['yaw']), float(cmd['pitch']), cmd.get('distance'))
+                return {'ok': True, 'pivot': pivot, 'camera': ck.camera()}
             elif name == 'zoom':
                 ck.focus()
                 ck.zoom(int(cmd['clicks']))
@@ -360,7 +365,7 @@ class Daemon:
 def serve(cfg: config.Config, launch: bool = False) -> None:
     daemon = Daemon(cfg)
     if launch and not win32.pids_of(cfg.game.ck_exe):
-        daemon.ck = CreationKit.launch(cfg)
+        daemon.ck = CreationKit.launch(cfg=cfg)
     try:
         daemon.attach()
     except CKError as e:

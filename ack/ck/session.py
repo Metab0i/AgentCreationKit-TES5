@@ -336,13 +336,18 @@ class CreationKit:
     def status(self) -> Status:
         sb = [c for c in win32.child_controls(self.main) if c.cls == 'msctls_statusbar32'][0].hwnd
         parts = self.remote.status_parts(sb)
-        if not self.cfg.game.ck_status_camera:
-            # Skyrim's CK 2.0 has no camera pane; the render window's title carries the loaded cell instead.
+        # Fallout 4 prefixes the camera with "cam: " in part 1; the Skyrim CK 2.0 writes "x, y, z (cell) [Snap
+        # units: N] [Global]" into part 2 and only after a camera move, so search the parts instead of fixing one.
+        cam, cell = None, ''
+        for part in parts[1:]:
+            m = re.match(r'(?:cam: )?(-?[\d.]+), (-?[\d.]+), (-?[\d.]+) \(([^)]*)\)', part.strip())
+            if m:
+                cam, cell = tuple(float(m.group(i)) for i in (1, 2, 3)), m.group(4)
+                break
+        if not cell:
             title = win32._text(self.render)
-            return Status(parts[0] if parts else '', None, title.split(' [', 1)[0] if ' [' in title else '', parts)
-        cam = re.search(r'cam: (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) \(([^)]*)\)', parts[1] if len(parts) > 1 else '')
-        return Status(parts[0] if parts else '', tuple(map(float, cam.groups()[:3])) if cam else None,
-                      cam.group(4) if cam else '', parts)
+            cell = title.split(' [', 1)[0] if ' [' in title else ''
+        return Status(parts[0] if parts else '', cam, cell, parts)
 
     # ---------------------------------------------------------------- list clicks
     def _click_row(self, lv: int, row: int, xoff: int = 12, double: bool = True) -> None:
@@ -595,11 +600,23 @@ class CreationKit:
                 return w.hwnd
         return None
 
-    def _row_menu(self, ref: str, downs: int) -> None:
-        """Right-click a reference's Cell View row and pick the context-menu item `downs` places down
-        (1 View, 2 Edit). (Its Delete item asks to confirm and then deletes nothing.) A right-click that opens no
-        menu is retried: the keys must never fall through to the list, which would select another row and open
-        that one instead."""
+    @staticmethod
+    def _menu_item_index(popup: int, name: str) -> int | None:
+        """Index of a context-menu item by text: the popup answers MN_GETHMENU (0x01E1) with its HMENU."""
+        menu = user32.SendMessageW(popup, 0x01E1, 0, 0)
+        if not menu:
+            return None
+        for i in range(user32.GetMenuItemCount(menu)):
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetMenuStringW(menu, i, buf, 256, 0x400)
+            if buf.value.replace('&', '').split('\t')[0].strip().lower() == name.lower():
+                return i
+        return None
+
+    def _row_menu(self, ref: str, item: str = 'Edit') -> None:
+        """Right-click a reference's Cell View row and run the context-menu command `item` (View, Edit, Delete...).
+        The menu is read through MN_GETHMENU first, so the item is found by name, not by a guessed number of Down
+        keys: keys sent to a menu that failed to open would move the list selection and open another reference."""
         self.focus()
         for _attempt in range(3):
             lv, row = self._ref_row(ref)
@@ -612,15 +629,22 @@ class CreationKit:
             time.sleep(0.3)
             inputs.click(x, y, name='right')
             end = time.time() + 2
-            while time.time() < end and not self._popup_menu():
+            popup = None
+            while time.time() < end and not popup:
+                popup = self._popup_menu()
                 time.sleep(0.05)
-            if self._popup_menu():
-                for _ in range(downs):  # the menu drops keys sent faster than it redraws
-                    inputs.tap(inputs.VK['down'])
-                    time.sleep(0.25)
-                inputs.tap(inputs.VK['enter'])
-                return
-            inputs.tap(inputs.VK['esc'])
+            if not popup:
+                inputs.tap(inputs.VK['esc'])
+                continue
+            index = self._menu_item_index(popup, item)
+            if index is None:
+                inputs.tap(inputs.VK['esc'])
+                raise CKError(f'there is no {item!r} in the context menu of {ref}')
+            for _ in range(index + 1):  # the menu opens with no item highlighted: the first Down picks the first
+                inputs.tap(inputs.VK['down'])
+                time.sleep(0.1)
+            inputs.tap(inputs.VK['enter'])
+            return
         raise CKError(f'the context menu of {ref} did not open')
 
     def _open_reference(self, ref: str) -> int:
@@ -632,7 +656,7 @@ class CreationKit:
                 if w.cls == '#32770' and w.title == 'Reference':
                     self.press(w.hwnd, 'Cancel')
                     time.sleep(0.3)
-            self._row_menu(ref, 2)
+            self._row_menu(ref, 'Edit')
             dlg = self.wait_dialog('Reference', 10)
             edid, form = self._dialog_identity(dlg)
             if form == fid or edid == ref:
@@ -816,15 +840,16 @@ class CreationKit:
 
     def camera(self) -> tuple[float, float, float]:
         """Camera position from the status bar (fresh: nudges the cursor first)."""
-        if not self.cfg.game.ck_status_camera:
-            raise CKError(f'the {self.cfg.game.name} Creation Kit does not show the camera position, so camera() '
-                          'and look() cannot be closed-loop; zoom, pan and orbit still work, and screenshots '
-                          'show the result')
         self._nudge()
         cam = self.status().camera
         if cam is None:
-            # The status bar only shows the camera once the render window has had real input (a fresh CK, or
-            # after a cell load): a tiny orbit there and back wakes it without moving the view.
+            # The readout appears after a camera move: the FO4 CK wants real input over the render window, the
+            # Skyrim CK wants a camera operation. A tiny pan there and back wakes either without moving the view.
+            self.focus()
+            self.pan(4, 0)
+            self.pan(-4, 0)
+            cam = self.status().camera
+        if cam is None:
             self.orbit(4, 0, steps=4)
             self.orbit(-4, 0, steps=4)
             cam = self.status().camera

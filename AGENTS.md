@@ -115,10 +115,11 @@ loose assets as they go in Data), the spec or edits files that build the plugin,
   move it only with their OK. Read-only xEdit runs through MO2 are verified; saving runs and the Creation Kit
   through MO2 are newer, so check where the file landed the first time.
 - **Vortex** deploys mods into the real Data folder, so ack works with it as it is (no `"mo2"`).
-- **Skyrim Special Edition's CK** (verified with 1.7.99): its status bar has no camera pane, so `camera`/`look`
-  refuse (zoom, pan, orbit and screenshots still work); a cell load takes one to two minutes and the render
-  window title shows it. It shows `Warning` dialogs for missing scripts, bad characters and textures while
-  loading: the daemon answers those, they are informational. Its first-run "Script Source Extraction" prompt is
+- **Skyrim Special Edition's CK** (verified with 1.7.99): its status bar shows the camera as
+  `x, y, z (cell) [Snap units: N]` in part 2, without Fallout 4's `cam:` prefix, and only after a camera move;
+  `camera` pans a few pixels to wake it, so `look` runs (final aiming accuracy untested). A cell load takes one
+  to two minutes and the render window title shows it. It shows `Warning` dialogs for missing scripts, bad
+  characters and textures while loading: the daemon answers those, they are informational. Its first-run "Script Source Extraction" prompt is
   declined by the daemon; unpack the sources once outside ack if Papyrus compile needs them. It loads the
   official masters even when File > Data ticks only `Skyrim.esm`.
 - **Game versions**: the old-gen game (1.10.163) cannot read BA2 version 8, which the next-gen Archive2 writes;
