@@ -59,3 +59,57 @@ def info(path: str | Path) -> str:
         return f'{p.name}: {len(textures)} texture reference(s)' + (
             '\n  ' + '\n  '.join(textures) if textures else '')
     raise ValueError(f'{p.name}: only .dds and .nif are understood')
+
+
+BLOCK_BYTES = {'DXT1': 8, 'BC1': 8, 'DXT3': 16, 'DXT5': 16, 'BC3': 16, 'ATI2': 16, 'BC5': 16, 'BC5U': 16,
+               'BC4': 8, 'BC7': 16, 'BC6H': 16}
+DXGI_BLOCK = {70: 8, 71: 8, 72: 8, 73: 16, 74: 16, 75: 16, 76: 16, 77: 16, 78: 16, 79: 16, 80: 8, 81: 8,
+              82: 8, 83: 16, 84: 16, 94: 16, 95: 16, 96: 16, 97: 16, 98: 16, 99: 16}
+
+
+def _dds_layout(data: bytes) -> tuple[int, int, int, int, int]:
+    """(width, height, mipmaps, bits_per_pixel_or_0, block_bytes_or_0) from a DDS header."""
+    height, width = struct.unpack_from('<II', data, 12)
+    mipmaps = struct.unpack_from('<I', data, 28)[0] or 1
+    fourcc = data[84:88].decode('latin1').rstrip('\x00')
+    bpp = struct.unpack_from('<H', data, 88)[0]
+    if fourcc == 'DX10':
+        fmt = struct.unpack_from('<I', data, 128)[0]
+        block = DXGI_BLOCK.get(fmt, 16)
+        return width, height, mipmaps, 0, block
+    block = BLOCK_BYTES.get(fourcc.upper(), 0)
+    return width, height, mipmaps, 0 if block else bpp, block
+
+
+def _mip_sizes(width: int, height: int, count: int, bpp: int, block: int) -> list[int]:
+    sizes = []
+    for level in range(count):
+        w, h = max(1, width >> level), max(1, height >> level)
+        if block:
+            sizes.append(max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * block)
+        else:
+            sizes.append(w * h * max(1, bpp) // 8)
+    return sizes
+
+
+def strip_mips(path: str | Path, out: str | Path, keep: int) -> DDS:
+    """Write `out` with the top `keep` mip levels only (uncompressed or BC1/2/3/4/5/6/7)."""
+    src, dst = Path(path), Path(out)
+    if src.resolve() == dst.resolve():
+        raise ValueError('refusing to overwrite the source DDS; pass a different --out')
+    data = src.read_bytes()
+    parsed = dds(src)
+    width, height, mips, bpp, block = _dds_layout(data)
+    if not block and not bpp:
+        raise ValueError(f'{src.name}: unsupported DDS pixel format')
+    keep = max(1, min(keep, mips))
+    sizes = _mip_sizes(width, height, mips, bpp, block)
+    need = sum(sizes[:keep])
+    if len(data) < 128 + need:
+        raise ValueError(f'{src.name}: truncated DDS (needs {need} mip bytes, has {len(data) - 128})')
+    payload = data[128:128 + need]
+    header = bytearray(data[:128])
+    struct.pack_into('<I', header, 28, keep if mips > 1 else 0)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(bytes(header) + payload)
+    return DDS(parsed.width, parsed.height, keep, parsed.fourcc, parsed.depth)

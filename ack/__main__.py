@@ -269,6 +269,8 @@ def cmd_bsa(a):
         else:
             written = bsa.extract(a.archive, a.out, a.file or None, exe)
             print(f'{len(written)} file(s) -> {a.out}')
+    except BrokenPipeError:
+        return 0
     except (OSError, bsa.ArchiveError) as e:
         print(f'error: {e}')
         return 1
@@ -276,15 +278,27 @@ def cmd_bsa(a):
 
 
 def cmd_asset(a):
-    from . import asset
+    from . import asset, nif
     try:
         p = Path(a.file)
         if a.action == 'textures':
             for name in asset.nif_textures(p):
                 print(name)
+        elif a.action == 'nif-textures':
+            slots = nif.textures(p)
+            if not slots:
+                print(f'{p.name}: no BSShaderTextureSet blocks')
+            for block, slot, name in slots:
+                print(f'{block:3d} {slot} {name}')
+        elif a.action == 'nif-retarget':
+            changes = nif.write_retarget(p, a.old, a.new, a.out)
+            print(f'{a.out}: ' + '\n  '.join(changes))
+        elif a.action == 'dds-mips':
+            result = asset.strip_mips(p, a.out, a.keep)
+            print(f'{a.out}: {result.summary()}')
         else:
             print(asset.info(p))
-    except (OSError, ValueError, IndexError) as e:
+    except (OSError, ValueError, IndexError, nif.NifError) as e:
         print(f'error: {e}')
         return 1
     return 0
@@ -564,6 +578,20 @@ def build_parser() -> argparse.ArgumentParser:
     at = ast.add_parser('textures', help='texture paths referenced by a NIF')
     at.add_argument('file')
     at.set_defaults(func=cmd_asset)
+    nt = ast.add_parser('nif-textures', help='texture slots of a NIF, with block and slot numbers')
+    nt.add_argument('file')
+    nt.set_defaults(func=cmd_asset)
+    nr = ast.add_parser('nif-retarget', help='rewrite texture paths inside a NIF (writes a new file)')
+    nr.add_argument('file')
+    nr.add_argument('--from', dest='old', required=True, metavar='PATH', help='texture path to replace')
+    nr.add_argument('--to', dest='new', required=True, metavar='PATH', help='replacement texture path')
+    nr.add_argument('--out', required=True, metavar='FILE', help='output NIF (the source is never overwritten)')
+    nr.set_defaults(func=cmd_asset)
+    dm = ast.add_parser('dds-mips', help='write a DDS with only the top N mip levels')
+    dm.add_argument('file')
+    dm.add_argument('--keep', type=int, required=True, metavar='N', help='mip levels to keep (1 = base only)')
+    dm.add_argument('--out', required=True, metavar='FILE', help='output DDS (the source is never overwritten)')
+    dm.set_defaults(func=cmd_asset)
 
     t = sub.add_parser('test', help='run a scenario: xEdit build, CK navmesh/save, live game assertions via SkyLink')
     t.add_argument('scenario', help='.toml (Python 3.11+) or .json scenario')

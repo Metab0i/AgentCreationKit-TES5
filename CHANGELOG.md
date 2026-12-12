@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+- NIF editing: `ack asset nif-textures` lists every texture slot with its block and slot; `ack asset nif-retarget`
+  rewrites texture paths inside `BSShaderTextureSet` blocks, updating the block size array and shifting later blocks.
+  Verified by loading an edited vanilla axe NIF in the CK (it rendered in a cell).
+- DDS editing: `ack asset dds-mips --keep N --out FILE` writes a DDS with the top N mip levels (BC1/2/3/4/5/6/7 and
+  uncompressed), truncating the payload and the header's mip count.
+- Warnings: attaching to a running CK no longer replays its whole Warnings log on every command, and a closed pipe
+  (`| head`, `| grep -m`) no longer raises.
+- Known limits: setting a STAT model through an xEdit spec fails; vertex-level navmesh editing remains CK UI work.
+
 ## 1.0.0
 
 - `ack test`: JSON/TOML scenario runner with steps for xEdit builds, plugin checks, Creation Kit

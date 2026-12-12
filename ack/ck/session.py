@@ -160,7 +160,7 @@ class CreationKit:
         self.dpi_scale = dpi / 96.0
         self._menu = None
         self.warning_log: list[str] = []
-        self._warning_seen = 0
+        self._warning_seen: int | None = None  # baseline on first read: an attached CK already has old lines
 
     # ---------------------------------------------------------------- windows
     def windows(self, visible_only: bool = True) -> list[win32.Window]:
@@ -309,6 +309,9 @@ class CreationKit:
 
     def new_warnings(self) -> list[str]:
         rows = self.warnings()
+        if self._warning_seen is None:  # attaching to a running CK must not replay its whole log
+            self._warning_seen = len(rows)
+            return []
         fresh = rows[self._warning_seen:]
         self._warning_seen = len(rows)
         for row in fresh:
