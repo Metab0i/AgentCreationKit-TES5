@@ -22,7 +22,8 @@ def status(folder: Path) -> list[tuple[str, bool, bool]]:
     out = []
     for active, moddev in _pairs(folder):
         backup = active.with_suffix(active.suffix + '.user-backup')
-        out.append((active.name, moddev.exists() and backup.exists(), backup.exists()))
+        dev = moddev.exists() and active.exists() and active.read_bytes() == moddev.read_bytes()
+        out.append((active.name, dev, backup.exists()))
     return out
 
 
