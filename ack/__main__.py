@@ -95,6 +95,19 @@ def cmd_plugin_dump(a):
     return code
 
 
+def cmd_plugin_new(a):
+    from . import config
+    from .plugin.edit import EditError, new_plugin
+    cfg = config.load()
+    try:
+        p = new_plugin(_data_path(a.path), a.master or [cfg.game.masters[0]], cfg.data_dir, a.esl)
+    except EditError as e:
+        print(f'error: {e}')
+        return 1
+    print(f'{p.name}: created' + (' (ESL)' if a.esl else '') + f'; masters: {", ".join(p.masters)}')
+    return 0
+
+
 def cmd_plugin_override(a):
     import shutil
     from . import config
@@ -415,6 +428,12 @@ def build_parser() -> argparse.ArgumentParser:
     ov.add_argument('--replace', action='store_true', help='replace an override the plugin already has with a '
                                                            'fresh copy')
     ov.set_defaults(func=cmd_plugin_override)
+    pn = p.add_parser('new', help='create an empty plugin for your own mod')
+    pn.add_argument('path', help='plugin path, or a file name in the Data folder')
+    pn.add_argument('--master', action='append', default=[], metavar='MASTER',
+                    help='a master file (default: Skyrim.esm); repeat for more')
+    pn.add_argument('--esl', action='store_true', help='flag the plugin as light (ESL)')
+    pn.set_defaults(func=cmd_plugin_new)
     ch = p.add_parser('check', help='masters, navmesh index, light-plugin ID range (the things a CK save breaks), '
                                     'and the base-game records the plugin changes')
     ch.add_argument('path', help='plugin path, or a file name in the Data folder')

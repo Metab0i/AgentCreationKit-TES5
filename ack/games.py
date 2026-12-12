@@ -47,7 +47,7 @@ GAMES = {g.key: g for g in [
          papyrus_sources='Source/Scripts', papyrus_flags='TESV_Papyrus_Flags.flg', papyrus_release=('-optimize',),
          # HEDR 1.71 (game 1.6.1130 and later) opens object IDs below 0x800, per xEdit.
          light_min_extended=(1.71, 0x001),
-         verified=('ck', 'plugin')),
+         verified=('xedit', 'ck', 'plugin')),
 ]}
 
 

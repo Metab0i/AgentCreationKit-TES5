@@ -48,9 +48,8 @@ The person you work for owns their PC, game install and mod. Nothing you do may 
 
 ## Untested here
 
-Navmesh generation, creating a new cell, exterior/worldspace edits, Papyrus compile, launching the game to test,
-xEdit runs. Archives (BSA) and model/texture work are not implemented in this fork. Treat a first run as an
-experiment: read every output.
+Navmesh generation, exterior/worldspace edits, Papyrus compile, launching the game to test. Archives (BSA) and
+model/texture work are not implemented in this fork. Treat a first run as an experiment: read every output.
 
 ## When something fails
 

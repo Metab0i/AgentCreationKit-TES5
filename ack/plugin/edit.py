@@ -22,9 +22,10 @@ What it keeps right, each from a hand-made override that got it wrong:
 from __future__ import annotations
 
 import struct
+from pathlib import Path
 
 from . import dump
-from .records import Group, Plugin, Record
+from .records import FLAG_ESL, Group, Plugin, Record
 
 NESTED = {'CELL', 'WRLD', 'DIAL', 'INFO', 'REFR', 'ACHR', 'PGRE', 'PMIS', 'PARW', 'PBAR', 'PBEA', 'PCON', 'PFLA',
           'PHZD', 'NAVM', 'LAND', 'NAVI'}
@@ -40,6 +41,28 @@ def find(p: Plugin, what: str | int) -> Record:
         return dump.find(p, f'{what:08X}' if isinstance(what, int) else what)
     except KeyError as e:
         raise EditError(e.args[0]) from None
+
+
+def new_plugin(path: str | Path, masters: list[str], data_dir: str | Path, esl: bool = False,
+               author: str = 'ack') -> Plugin:
+    """Create an empty plugin with these masters, each DATA carrying the master's real file size. Refuses to
+    overwrite: creating over an existing plugin would lose it."""
+    path = Path(path)
+    if path.exists():
+        raise EditError(f'{path} already exists')
+    data_dir = Path(data_dir)
+
+    def sub(sig: str, data: bytes) -> bytes:
+        return sig.encode('latin1') + struct.pack('<H', len(data)) + data
+
+    payload = sub('HEDR', struct.pack('<fII', 1.7, 0, 0x800)) + sub('CNAM', author.encode('cp1252') + b'\0')
+    for m in masters:
+        master = data_dir / m
+        payload += (sub('MAST', m.encode('cp1252') + b'\0')
+                    + sub('DATA', struct.pack('<Q', master.stat().st_size if master.exists() else 0)))
+    p = Plugin(Record('TES4', FLAG_ESL if esl else 0, 0, 0, 44, 0, payload), [], path.name)
+    p.save(path)
+    return p
 
 
 def _count(p: Plugin, delta: int) -> None:

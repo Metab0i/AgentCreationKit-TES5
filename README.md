@@ -12,12 +12,13 @@ tools (BA2/Archive2, Xbox, release checks, NIF models) have been removed: `sse` 
 
 | Area | State |
 |---|---|
-| Creation Kit automation | launch, File > Data with exact ticks, interior cell open, Cell View references, selection, Reference dialog read/edit, place from the Object Window, checked save, screenshots, camera readout, warning auto-answer, context menus read by name |
-| Plugins | read, `info`, `dump`, `check` (masters, navmesh index, ESL light IDs, overrides); a CK-written plugin parses back with its exact reference transforms |
+| Creation Kit automation | launch, File > Data with exact ticks, interior cell open (including an xEdit-created one), Cell View references, selection, Reference dialog read/edit, place from the Object Window, checked save, screenshots, camera readout, warning auto-answer, context menus read by name |
+| Plugins | `new` (empty ESP/ESL with real master sizes), read, `info`, `dump`, `check` (masters, navmesh index, ESL light IDs, overrides); CK- and xEdit-written plugins parse back with exact reference transforms |
+| xEdit on SSE | read-only and `build --save` runs (10 s per run on a warm cache), SSE `Module Selection` answered, generated plugin loads in the CK |
 | Live daemon | window events, `ck_state.json`, `ck_events.jsonl`, `ATTENTION` for unknown dialogs, blocking commands, launch/close lifecycle |
 
 Not implemented yet in this fork: archive packing (BSA), model/texture editing. Untested: navmesh generation,
-creating a new cell, exterior/worldspace edits, Papyrus compile, running the game to test, xEdit runs.
+exterior/worldspace edits, Papyrus compile, running the game to test.
 
 ## Requirements
 
@@ -94,6 +95,7 @@ python -m ack ck run steps.txt                            # several commands, al
 ## Plugins
 
 ```
+python -m ack plugin new "MyMod.esp" --esl    # empty plugin; masters default to Skyrim.esm
 python -m ack plugin info "MyMod.esp"
 python -m ack plugin check "MyMod.esp" --masters Skyrim.esm
 python -m ack plugin check "MyMod.esp" --overrides --itm
