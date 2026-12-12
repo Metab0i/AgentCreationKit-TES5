@@ -24,14 +24,15 @@ packing, running the game to test, xEdit runs, model/texture work.
 - Windows, 64-bit Python 3.10+ (3.12 verified). 64-bit matters: the bridge writes structures into the 64-bit CK
   process.
 - Skyrim Special Edition and its Creation Kit, in the same game folder.
-- xEdit 4.1.5f for `ack.xedit`/`ack plugin` helpers (`xTESEdit64.exe`; the profile's `xedit_mode` is `-sse`).
+- xEdit 4.1.5f for `ack.xedit` runs (`xTESEdit64.exe`; `ack.xedit` uses the profile's `-sse` switch). `ack plugin`
+  is pure Python and needs no xEdit; `ack doctor` still checks the configured xedit path for xEdit runs.
 - Vortex or MO2 only if you already use them. Vortex deploys into the real `Data` folder, which is what this fork
   was tested with; MO2 is untested here.
 
 ## Setup
 
 ```
-git clone git@github.com:Metab0i/AgentCreationKit-TES5.git
+git clone https://github.com/Metab0i/AgentCreationKit-TES5.git
 cd AgentCreationKit-TES5
 copy config.example.json config.local.json
 python -m ack doctor
@@ -100,7 +101,8 @@ python -m ack plugin dump "MyMod.esp" MyRef01
 ```
 
 `check` reports what a CK save breaks: masters added by the save, navmeshes missing from the navmesh index (NAVI),
-ESL object IDs outside 0x800–0xFFF, and (with `--overrides`) every base-game record the plugin changes.
+ESL object IDs outside the plugin's light range (0x001–0xFFF for HEDR 1.71+, 0x800–0xFFF for older headers),
+and (with `--overrides`) every base-game record the plugin changes.
 
 ## Safety
 
