@@ -211,6 +211,29 @@ def cmd_where(a):
     return code
 
 
+def cmd_ini(a):
+    from . import config, ini, win32
+    cfg = config.load()
+    if a.action != 'status' and win32.pids_of(cfg.game.exe):
+        print(f'error: {cfg.game.name} is running: quit it first, it reads the INIs only at start')
+        return 1
+    folder = cfg.my_games_dir
+    try:
+        if a.action == 'on':
+            for name in ini.enable(folder):
+                print(f'dev INI active: {name}')
+        elif a.action == 'off':
+            for name in ini.disable(folder):
+                print(f'user INI restored: {name}')
+        else:
+            for name, dev, backup in ini.status(folder):
+                print(f'{name}: ' + ('dev set' if dev else 'user file') + (', user backup kept' if backup else ''))
+    except FileNotFoundError as e:
+        print(f'error: {e}')
+        return 1
+    return 0
+
+
 def cmd_papyrus_compile(a):
     from .papyrus import compile_scripts
     results = compile_scripts(Path(a.source), Path(a.out), a.scripts or None, a.imports, a.debug)
@@ -388,6 +411,9 @@ def build_parser() -> argparse.ArgumentParser:
     w = sub.add_parser('where', help='where a Data file really is (with MO2: the mod it comes from, or overwrite)')
     w.add_argument('files', nargs='+', help='Data-relative paths, e.g. MyMod.esp or Scripts/MyMod/X.pex')
     w.set_defaults(func=cmd_where)
+    i = sub.add_parser('ini', help="switch the game's INIs between yours and the *.moddev.ini set")
+    i.add_argument('action', choices=('on', 'off', 'status'))
+    i.set_defaults(func=cmd_ini)
 
     x = sub.add_parser('xedit', help='run xEdit scripts unattended').add_subparsers(dest='cmd', required=True)
     r = x.add_parser('run', help='run a script from ack/xedit/scripts against a plugin')

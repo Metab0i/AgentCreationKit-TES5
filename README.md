@@ -28,7 +28,19 @@ o2ctl mcp mount skylink -- dotnet "<game_dir>\Data\SKSE\Plugins\SkyLinkAI_Launch
 ```
 Launch via Vortex (`mcp__vortex_launch_game`) or `skse64_loader.exe`, then call WaitForSkyrim. For calls to run while the client has focus: `bAlwaysActive=1` in `Skyrim.ini`, windowed display (`bFull Screen=0`, `bBorderless=0`, 1600x900) in `SkyrimPrefs.ini`, and `[Papyrus] bEnableLogging=1` + `bEnableTrace=1` for `Debug.Trace` proof. `start_new_game --cell X` can return a "Skyrim isn't responding" timeout while it has actually succeeded: confirm with GetCellInfo instead of retrying. `ack game` stays the fallback when SkyLink is not installed.
 
+## Dev INIs
+The game reads its INIs from `Documents/My Games/<game>`. Keep the player's files as they are and put a
+`Skyrim.moddev.ini` / `SkyrimPrefs.moddev.ini` set next to them:
+```
+python -m ack ini on       # keep the player's files as *.user-backup, switch to the dev set
+python -m ack ini status   # dev or user, and whether a backup exists
+python -m ack ini off      # put the player's files back
+```
+The game must be closed. A whole-environment bundle (Vortex profile, SkyLink, dev INIs, project and test
+scaffolding) is proposed in `SDK.md`.
+
 ## Requirements
+
 
 - Windows, 64-bit Python 3.10+ (3.12 verified). 64-bit matters: the bridge writes structures into the 64-bit CK
   process.
