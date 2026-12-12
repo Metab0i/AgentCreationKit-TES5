@@ -12,13 +12,21 @@ tools (BA2/Archive2, Xbox, release checks, NIF models) have been removed: `sse` 
 
 | Area | State |
 |---|---|
-| Creation Kit automation | launch, File > Data with exact ticks, interior cell open (including an xEdit-created one), Cell View references, selection, Reference dialog read/edit, place from the Object Window, checked save, screenshots, camera readout, warning auto-answer, context menus read by name |
+| Creation Kit automation | launch, File > Data with exact ticks, interior cell open (including an xEdit-created one), Cell View references, selection, Reference dialog read/edit, place from the Object Window, navmesh Recast (fills the empty SSE dialog with Default Settings) + Finalize, checked save, screenshots, camera readout, warning auto-answer, context menus read by name |
 | Plugins | `new` (empty ESP/ESL with real master sizes), read, `info`, `dump`, `check` (masters, navmesh index, ESL light IDs, overrides); CK- and xEdit-written plugins parse back with exact reference transforms |
+| Papyrus | compile with the CK compiler (SSE names, flat Scripts output), attach a script to a REFR (VMAD), runtime proof in game (`Debug.Trace` in `Papyrus.0.log`, global function call) |
+| In-game loop | SkyLink AI MCP over its SKSE plugin: start a new game straight into a cell, read cell/player/menu state, teleport/setpos, screenshots, quit without saving; windowed + `bAlwaysActive` |
 | xEdit on SSE | read-only and `build --save` runs (10 s per run on a warm cache), SSE `Module Selection` answered, generated plugin loads in the CK |
 | Live daemon | window events, `ck_state.json`, `ck_events.jsonl`, `ATTENTION` for unknown dialogs, blocking commands, launch/close lifecycle |
 
-Not implemented yet in this fork: archive packing (BSA), model/texture editing. Untested: navmesh generation,
-exterior/worldspace edits, Papyrus compile, running the game to test.
+Not implemented yet in this fork: archive packing (BSA), model/texture editing. Untested: exterior/worldspace edits.
+
+## In-game testing (SkyLink AI)
+Install https://www.nexusmods.com/skyrimspecialedition/mods/175682 with Vortex (it ships the SKSE plugin and MCP server), on a separate testing profile. Mount the server once per session:
+```
+o2ctl mcp mount skylink -- dotnet "<game_dir>\Data\SKSE\Plugins\SkyLinkAI_Launcher\SkyLinkLauncher.dll"
+```
+Launch via Vortex (`mcp__vortex_launch_game`) or `skse64_loader.exe`, then call WaitForSkyrim. For calls to run while the client has focus: `bAlwaysActive=1` in `Skyrim.ini` and windowed display (`bFull Screen=0`, `bBorderless=0`) in `SkyrimPrefs.ini`. `ack game` stays the fallback when SkyLink is not installed.
 
 ## Requirements
 

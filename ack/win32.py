@@ -196,6 +196,26 @@ def process_alive(pid: int) -> bool:
         kernel32.CloseHandle(h)
 
 
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def process_cpu(pid: int) -> float | None:
+    """Seconds of CPU (kernel + user) a process has used; None when it is gone. Sampling this twice tells
+    whether it is working: the Creation Kit's status bar keeps its last message after a job ends."""
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return None
+    try:
+        creation, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
+        if not kernel32.GetProcessTimes(h, ctypes.byref(creation), ctypes.byref(exited),
+                                        ctypes.byref(kernel), ctypes.byref(user)):
+            return None
+        ticks = lambda t: t.dwHighDateTime * 4294967296 + t.dwLowDateTime
+        return (ticks(kernel) + ticks(user)) / 10_000_000
+    finally:
+        kernel32.CloseHandle(h)
+
+
 def kill(pid: int) -> bool:
     """Terminate a process. A terminated program writes nothing more (no save on the way out)."""
     h = kernel32.OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, False, pid)

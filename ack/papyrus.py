@@ -2,9 +2,8 @@
 
     python -m ack papyrus compile SOURCE --out DIR [SCRIPT ...] [--import DIR ...] [--debug]
 
-SOURCE is the mod's source root: the folder whose subfolders are script namespaces (source/User, holding
-MyMod/MyScript.psc for the script MyMod:MyScript). Without SCRIPT names every .psc under it is compiled. Each .pex
-goes to DIR/<namespace>/, e.g. data/Scripts/MyMod/MyScript.pex.
+SOURCE is the mod's source root: the folder holding the .psc files (subfolders are allowed). Without SCRIPT names
+every .psc under it is compiled. Each .pex goes to DIR/, flat, as Skyrim expects (data/Scripts/MyScript.pex).
 
 Imports, in order: SOURCE, every --import, then the vanilla sources (Data/Source/Scripts, unpacked by the Creation
 Kit). A release build compiles with -optimize; --debug leaves it out. The compiler needs the vanilla
@@ -40,7 +39,7 @@ def vanilla_sources(cfg: config.Config) -> Path:
 
 
 def script_names(source: Path) -> list[str]:
-    return [':'.join(p.relative_to(source).with_suffix('').parts) for p in sorted(source.rglob('*.psc'))]
+    return [p.stem for p in sorted(source.rglob('*.psc'))]
 
 
 def compile_scripts(source: Path, out: Path, scripts: list[str] | None = None, imports: list[Path] | None = None,
@@ -54,19 +53,21 @@ def compile_scripts(source: Path, out: Path, scripts: list[str] | None = None, i
     if not (base / cfg.game.papyrus_flags).exists():
         raise SystemExit(f'the vanilla script sources are not unpacked in {base}: the Creation Kit unpacks them '
                          f'(Scripts.zip in the same folder) the first time it starts')
-    paths = [source.resolve()] + [Path(p).resolve() for p in imports or []]
-    paths.append(base)
+    base_paths = [source.resolve()] + [Path(p).resolve() for p in imports or []]
+    base_paths.append(base)
     flags = [] if debug else list(cfg.game.papyrus_release)
 
     def one(name: str) -> Compiled:
+        psc = next((p for p in source.rglob('*.psc') if p.stem == name), None)
+        paths = list(base_paths) + ([psc.parent.resolve()] if psc else [])
         with tempfile.TemporaryDirectory() as tmp:
             r = subprocess.run([str(exe), name, '-i=' + ';'.join(str(p) for p in paths), f'-o={tmp}',
                                 f'-f={base / cfg.game.papyrus_flags}', '-quiet'] + flags,
                                capture_output=True, text=True, errors='replace')
-            built = next(Path(tmp).rglob(name.split(':')[-1] + '.pex'), None)
+            built = next(Path(tmp).rglob(name + '.pex'), None)
             if r.returncode != 0 or not built:
                 return Compiled(name, None, (r.stdout + r.stderr).strip())
-            dest = out.joinpath(*name.split(':')[:-1]) / built.name
+            dest = out / built.name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(built, dest)
             return Compiled(name, dest)

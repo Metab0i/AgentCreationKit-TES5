@@ -978,14 +978,33 @@ class CreationKit:
             raise CKError(f'{self.status().selection} is selected: Recast would only cover it. Clear the selection.')
         self.menu('NavMesh/Generation/Recast-Based Generation')
         dlg = self.wait_dialog('Recast Navmesh Generation')
+        # The SSE CK opens this dialog with its 13 parameters empty and cannot generate from that: fill them first.
+        try:
+            self.press(dlg, 'Default Settings')
+        except CKError:
+            pass
         self.press(dlg, 'OK')
-        events = self.wait_idle(timeout, settle=3)
+        events = self._wait_navmesh(timeout)
         self.menu('NavMesh/Finalize Cell NavMeshes')
-        events += self.wait_idle(timeout / 2, settle=3)
+        events += self._wait_navmesh(timeout / 2)
         nav = self.window('Navmesh', '#32770')
         if nav:
             win32.close(nav)  # its toolbar blocks saving
         return events
+
+    def _wait_navmesh(self, timeout: float) -> list:
+        """Wait until the Recast dialog is gone and the CK stops using CPU. Its status bar keeps the last
+        message after a job ends, so CPU is the signal that generation actually finished."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if not self.window('Recast Navmesh Generation', '#32770', False):
+                before = win32.process_cpu(self.pid)
+                time.sleep(0.5)
+                after = win32.process_cpu(self.pid)
+                if before is not None and after is not None and after - before < 0.05:
+                    return []
+            time.sleep(0.25)
+        raise CKError('navmesh generation did not finish')
 
 
 def _sphere_centre(points) -> tuple[float, float, float]:

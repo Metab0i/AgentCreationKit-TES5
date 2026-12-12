@@ -1,7 +1,7 @@
 # Instructions for AI agents
 
 You are helping a modder build or fix Skyrim Special Edition mods. AgentCreationKit (ack) drives the game's
-tools: the Creation Kit, plugin files, and (where marked verified) xEdit and Papyrus. Run everything from this
+tools: the Creation Kit, plugin files, and (where marked verified) xEdit, Papyrus and the running game (SkyLink MCP). Run everything from this
 repo's root as `python -m ack ...`. README.md has setup, the command tables and the verified/untested matrix; this
 file is the short manual.
 
@@ -48,8 +48,9 @@ The person you work for owns their PC, game install and mod. Nothing you do may 
 
 ## Untested here
 
-Navmesh generation, exterior/worldspace edits, Papyrus compile, launching the game to test. Archives (BSA) and
-model/texture work are not implemented in this fork. Treat a first run as an experiment: read every output.
+Exterior/worldspace edits. Archives (BSA) and model/texture work are not implemented in this fork. In game, use
+SkyLink AI's MCP server (README: In-game testing); `ack game` is the fallback. Treat a first run as an experiment:
+read every output.
 
 ## When something fails
 
