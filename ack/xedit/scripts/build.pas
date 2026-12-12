@@ -26,9 +26,6 @@
     prunerecords | PREFIX                    delete this plugin's records (not references) whose editor IDs
                                              start with PREFIX and that no copy/new operation above made
     items    | EDID | TOKEN*COUNT ; ...      replace a container's inventory
-    menuclear| EDID                          remove a terminal's menu items
-    menu     | EDID | ID | TEXT | SUBMENU | CONDITION   append a terminal menu item. SUBMENU: a TERM, or "-" for
-                                             an item that runs and redisplays the same menu.
                                              CONDITION: "-" or FUNCTION:PARAM:VALUE, run on the player
     script   | EDID | SCRIPTNAME             attach a script (once)
     propremove | EDID | SCRIPTNAME | NAME    drop a script property the script no longer has (if present)
@@ -44,7 +41,6 @@ const
   TargetFile = '{{TARGET}}';
   OutDir = '{{OUT}}';
   SpecFile = '{{SPEC}}';
-  MenuTemplate = 'VRWorkshopShared_VRTerminalConsoleTallOn';  // vanilla terminal whose menu items have conditions
 
 var
   log, cache, refIdx, touched, made, built: TStringList;  // built: files selected by 'file' ops
@@ -470,7 +466,7 @@ begin
     end;
 end;
 
-// Records the spec no longer makes (a chest or terminal taken out of the layout). Run after the prune of the
+// Records the spec no longer makes (a chest taken out of the layout). Run after the prune of the
 // references that placed them.
 procedure OpPruneRecords(prefix: string);
 var
@@ -557,82 +553,6 @@ begin
   end;
   log.Add(Format('%s: %d items', [edid, ElementCount(items)]));
   sl.Free;
-end;
-
-procedure OpMenuClear(edid: string);
-var
-  r: IInterface;
-begin
-  r := Rec(edid);
-  if Assigned(r) then begin
-    r := InCur(r);
-    RemoveElement(r, 'Menu Items');
-    RemoveElement(r, 'ISIZ');
-  end;
-end;
-
-procedure OpMenu(edid, id, text, sub, cond: string);
-var
-  r, items, it, c, conds, tmpl: IInterface;
-  parts: TStringList;
-begin
-  r := Rec(edid);
-  if not Assigned(r) then
-    Exit;
-  r := InCur(r);
-  // xEdit cannot add conditions to a new menu item (assertion failure), so an item with a condition starts as
-  // a copy of a vanilla one that has them (MenuTemplate's second item), cut down to a single condition.
-  tmpl := nil;
-  if cond <> '-' then
-    tmpl := ElementByIndex(ElementByPath(FindAny(MenuTemplate), 'Menu Items'), 1);
-  items := ElementByPath(r, 'Menu Items');
-  if Assigned(items) then
-    it := ElementAssign(items, HighInteger, tmpl, False)
-  else begin
-    items := Add(r, 'Menu Items', True);
-    it := ElementByIndex(items, 0);
-    if Assigned(tmpl) then
-      it := ElementAssign(items, 0, tmpl, False);
-  end;
-  if cond <> '-' then begin
-    conds := ElementByPath(it, 'Conditions');
-    while ElementCount(conds) > 1 do
-      Remove(ElementByIndex(conds, 1));
-    RemoveElement(ElementByIndex(conds, 0), 'CIS2');
-    RemoveElement(it, 'RNAM');
-    RemoveElement(it, 'UNAM');
-    RemoveElement(it, 'VNAM');
-    RemoveElement(it, 'TNAM');
-  end;
-  SetElementEditValues(it, 'ITXT', text);
-  SetElementEditValues(it, 'ITID', id);
-  if sub <> '-' then begin
-    SetElementEditValues(it, 'ANAM', 'Submenu - Terminal');
-    Ensure(it, 'TNAM');
-    SetElementEditValues(it, 'TNAM', Value(sub));
-  end
-  else
-    // runs the item's script event and shows the same menu again, ready for the next choice
-    SetElementEditValues(it, 'ANAM', 'Submenu - Force Redraw');
-  if cond <> '-' then begin
-    parts := TStringList.Create;
-    parts.Delimiter := ':';
-    parts.StrictDelimiter := True;
-    parts.DelimitedText := cond;
-    c := ElementByIndex(ElementByPath(it, 'Conditions'), 0);
-    if not Assigned(c) then begin
-      Err('cannot add a condition to ' + edid + ' item ' + id);
-      parts.Free;
-      Exit;
-    end;
-    SetElementEditValues(c, 'CTDA\Function', parts[0]);  // first: it decides the parameter types
-    SetElementEditValues(c, 'CTDA\Type', '10000000');
-    SetElementEditValues(c, 'CTDA\Comparison Value', parts[2]);
-    SetElementEditValues(c, 'CTDA\Parameter #1', Value(parts[1]));
-    SetElementEditValues(c, 'CTDA\Run On', 'Reference');
-    SetElementEditValues(c, 'CTDA\Reference', '00000014');
-    parts.Free;
-  end;
 end;
 
 function ScriptEntry(r: IInterface; scriptName: string): IInterface;
@@ -863,8 +783,6 @@ begin
     else if op = 'prune' then OpPrune(Field(line, 1), Field(line, 2))
     else if op = 'prunerecords' then OpPruneRecords(Field(line, 1))
     else if op = 'items' then OpItems(Field(line, 1), Field(line, 2))
-    else if op = 'menuclear' then OpMenuClear(Field(line, 1))
-    else if op = 'menu' then OpMenu(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5))
     else if op = 'script' then OpScript(Field(line, 1), Field(line, 2))
     else if op = 'propremove' then OpPropRemove(Field(line, 1), Field(line, 2), Field(line, 3))
     else if op = 'prop' then OpProp(Field(line, 1), Field(line, 2), Field(line, 3), Field(line, 4), Field(line, 5))

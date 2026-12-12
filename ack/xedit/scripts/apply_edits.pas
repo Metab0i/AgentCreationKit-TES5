@@ -16,8 +16,6 @@
     effect.magnitude | ENCH/SPEL_EDID | INDEX | VALUE                 set effect #INDEX's magnitude
     effect.add   | ENCH/SPEL_EDID | TEMPLATE_INDEX | @MGEF_EDID          append a copy of effect #TEMPLATE_INDEX
                    (magnitude, duration, conditions) with its base effect set to MGEF
-    menu.set     | TERM_EDID | ITEM_ID | FIELD | NEW TEXT             set a terminal menu item's ITXT (label),
-                   RNAM (response) or UNAM (display text)
     rec.copy     | SOURCE_EDID | NEW_EDID                             copy a record (from the target or any master)
                    into the target as a new record; skipped if NEW_EDID already exists
     list.add     | EDID | LIST_PATH | TEMPLATE_INDEX | Field=Value ; Field=Value
@@ -242,7 +240,7 @@ end;
 procedure Apply(line: string);
 var
   op, edid, a, b, c, d, before: string;
-  rec, p, tmpl, effs, items, item: IInterface;
+  rec, p, tmpl, effs: IInterface;
   i: integer;
 begin
   op := Field(line, 0);
@@ -359,19 +357,6 @@ begin
     SetElementEditValues(p, 'EFID', c);
     Ok(line, 'added effect ' + GetElementEditValues(p, 'EFID') + ' mag ' + GetElementEditValues(p, 'EFIT\Magnitude') +
       ' (now ' + IntToStr(ElementCount(effs)) + ' effects)');
-  end
-  else if op = 'menu.set' then begin
-    items := ElementByName(rec, 'Menu Items');
-    for i := 0 to ElementCount(items) - 1 do begin
-      item := ElementByIndex(items, i);
-      if GetElementEditValues(item, 'ITID') = a then begin
-        before := GetElementEditValues(item, b);
-        SetElementEditValues(item, b, c);
-        Ok(line, 'item ' + a + ' ' + b + ': "' + before + '"  =>  "' + GetElementEditValues(item, b) + '"');
-        Exit;
-      end;
-    end;
-    Fail(line, 'menu item ' + a + ' not found');
   end
   else if op = 'list.add' then begin
     effs := ElementByPath(rec, a);
