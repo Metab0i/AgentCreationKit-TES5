@@ -3,7 +3,7 @@
   "rules": [
     {
       "name": "xEdit main window",
-      "title": "(FO4|SSE|TES5|FNV|FO3|SF1|TES4)(Edit|Script).*",
+      "title": "(SSE|TES5|TESV)(Edit|Script).*",
       "cls": "TfrmMain",
       "action": "main"
     },

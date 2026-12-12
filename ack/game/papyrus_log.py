@@ -1,4 +1,4 @@
-"""Switch the game's Papyrus script log on or off (the custom ini, e.g. Fallout4Custom.ini), for debugging scripts
+"""Switch the game's Papyrus script log on or off (the custom ini, e.g. SkyrimCustom.ini), for debugging scripts
 in-game.
 
 "on" writes a [Papyrus] section with logging, tracing and debug info enabled; "off" removes exactly that section,

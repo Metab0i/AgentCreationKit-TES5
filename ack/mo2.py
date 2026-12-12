@@ -8,7 +8,7 @@ Data folder only, so a plugin installed through MO2 does not exist for them. Wit
 - xEdit and the Creation Kit are started through ModOrganizer.exe (its "run" command), so they see the profile's
   mods. A file a tool writes there goes back to the mod it came from; a new file goes to the overwrite folder.
 
-    "mo2": {"exe": "D:/MO2/ModOrganizer.exe", "instance": "Fallout 4", "profile": "Default"}
+    "mo2": {"exe": "D:/MO2/ModOrganizer.exe", "instance": "Skyrim Special Edition", "profile": "Default"}
 
 instance: a global instance's name (its folder is %LOCALAPPDATA%/ModOrganizer/<name>), or the path of an instance
 folder (the folder holding ModOrganizer.ini; a portable instance is the folder of ModOrganizer.exe). profile:
@@ -57,7 +57,7 @@ class Instance:
     mods_dir: Path
     overwrite_dir: Path
     profiles_dir: Path
-    local_inis: bool            # the profile has its own game inis (Fallout4Custom.ini etc.)
+    local_inis: bool            # the profile has its own game inis (SkyrimCustom.ini etc.)
 
     @property
     def profile_dir(self) -> Path:

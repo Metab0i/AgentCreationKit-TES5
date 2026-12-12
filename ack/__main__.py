@@ -7,12 +7,7 @@
     python -m ack plugin info <path>
     python -m ack plugin check <path> [--masters M ...] [--overrides] [--itm]
     python -m ack plugin override <path> <record> ... --from <master>
-    python -m ack xbox stage|achlist|check|unstage ...   Xbox archives for Bethesda.net
-    python -m ack release data|texts ...                  checks before a release
     python -m ack papyrus compile <source> --out DIR [script ...]
-    python -m ack ba2 extract <archive> <pattern>... --out DIR
-    python -m ack ba2 pack <root> <out.ba2> [folder ...] [--textures]
-    python -m ack ba2 info <archive> [--files]
     python -m ack ck <command> ...        drive a running Creation Kit (python -m ack ck -h)
     python -m ack ck run <steps.txt>      several ck commands in one session that always ends closed
     python -m ack.ck.daemon               live bridge: state file, warnings answered, commands from ack.ck.ctl
@@ -126,22 +121,6 @@ def cmd_plugin_override(a):
     return 0
 
 
-def cmd_nif_dump(a):
-    from .nif import Nif, scene
-    path = Path(a.path)
-    if not path.exists():
-        path = _data_path(a.path)
-    nif = Nif(path.read_bytes())
-    print(f'{path.name}: {nif.num_blocks} blocks, {len(nif.strings)} strings, BS version {nif.bs_version}')
-    if a.blocks:
-        print(scene.blocks_table(nif))
-    print(scene.tree(nif))
-    if a.strings:
-        for i, typ, s in nif.sized_strings():
-            print(f'  {i} {typ}: {s}')
-    return 0
-
-
 def cmd_recorder(a):
     from . import config, recorder
     print(recorder.new(a.master, a.namespace, Path(a.source), Path(a.out), config.load().game, a.log))
@@ -220,31 +199,13 @@ def cmd_where(a):
 
 
 def cmd_papyrus_compile(a):
-    from . import config
-    from .papyrus import compile_scripts, release_warnings
-    if not a.debug:
-        for w in release_warnings(Path(a.source), a.scripts or None, config.load()):
-            print(w)
-    results = compile_scripts(Path(a.source), Path(a.out), a.scripts or None, a.imports, a.debug, a.f4se)
+    from .papyrus import compile_scripts
+    results = compile_scripts(Path(a.source), Path(a.out), a.scripts or None, a.imports, a.debug)
     for c in results:
         print(f'compiled {c.script} -> {c.pex}' if c.pex else f'FAILED {c.script}:\n{c.output}')
     failed = sum(1 for c in results if not c.pex)
     print(f'{len(results) - failed} compiled, {failed} failed')
     return 1 if failed else 0
-
-
-def cmd_ba2_pack(a):
-    from .archive.pack import info, pack
-    out = pack(Path(a.root), Path(a.out), a.folders or None, a.textures, a.keep_version)
-    print(out)
-    print(info(out).summary())
-    return 0
-
-
-def cmd_ba2_info(a):
-    from .archive.pack import info
-    print(info(Path(a.archive)).summary(a.files))
-    return 0
 
 
 def cmd_plugin_check(a):
@@ -258,14 +219,6 @@ def cmd_plugin_check(a):
                    list_overrides=a.overrides, itm_data=itm)
     print(report.summary())
     return 0 if report.ok else 1
-
-
-def cmd_ba2_extract(a):
-    from .archive import extract_general, extract_textures
-    got = extract_general(a.archive, a.patterns, a.out) if 'texture' not in Path(a.archive).name.lower() \
-        else [g[0] for g in extract_textures(a.archive, a.patterns, a.out)]
-    print('\n'.join(got) or 'no matches')
-    return 0
 
 
 def _axes(values):
@@ -404,39 +357,6 @@ def cmd_ck_run(a):
     return code
 
 
-def cmd_xbox(a):
-    from . import xbox
-    if a.cmd == 'stage':
-        print(xbox.stage(Path(a.root), a.plugin))
-    elif a.cmd == 'achlist':
-        print(f'{a.out}: {xbox.write_achlist(Path(a.root), Path(a.out))} files')
-    elif a.cmd == 'unstage':
-        print(xbox.unstage(a.plugin, Path(a.keep) if a.keep else None))
-    elif a.cmd == 'check':
-        rep = xbox.check(Path(a.root), a.plugin, Path(a.dir) if a.dir else None)
-        print(rep.summary())
-        return 0 if rep.ok else 1
-    return 0
-
-
-def cmd_release(a):
-    from . import release
-    if a.cmd == 'data':
-        rep = release.check_data(Path(a.root) if a.root else None, [Path(p) for p in a.plugin], a.absent)
-    else:
-        limits = {}
-        for spec in a.limit:
-            pattern, _, n = spec.rpartition('=')
-            if not pattern or not n.isdigit():
-                raise SystemExit(f'--limit {spec!r}: expected GLOB=N, e.g. "*tagline*=180"')
-            limits[pattern] = int(n)
-        rules = [release.CountRule.parse(c) for c in a.count]
-        rep = release.check_texts([Path(f) for f in a.files], limits, _data_path(a.plugin) if a.plugin else None,
-                                  rules)
-    print(rep.summary())
-    return 0 if rep.ok else 1
-
-
 def cmd_papyrus_log(a):
     from ack.game import papyrus_log
     if a.state:
@@ -456,7 +376,7 @@ def build_parser() -> argparse.ArgumentParser:
     w.add_argument('files', nargs='+', help='Data-relative paths, e.g. MyMod.esp or Scripts/MyMod/X.pex')
     w.set_defaults(func=cmd_where)
 
-    x = sub.add_parser('xedit', help='run FO4Edit/xEdit scripts unattended').add_subparsers(dest='cmd', required=True)
+    x = sub.add_parser('xedit', help='run xEdit scripts unattended').add_subparsers(dest='cmd', required=True)
     r = x.add_parser('run', help='run a script from ack/xedit/scripts against a plugin')
     r.add_argument('script', help='bundled script name, or path to a .pas template using {{TARGET}} and {{OUT}}')
     r.add_argument('plugin', help='plugin file name as it appears in the Data folder')
@@ -491,7 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
                                        "then change them in Python, or with xEdit's build `set`")
     ov.add_argument('path', help='your plugin: a path, or a file name in the Data folder')
     ov.add_argument('records', nargs='+', help='editor IDs, or form IDs in hex as stored in the master')
-    ov.add_argument('--from', dest='source', required=True, help='the file the records come from, e.g. Fallout4.esm')
+    ov.add_argument('--from', dest='source', required=True, help='the file the records come from, e.g. Skyrim.esm')
     ov.add_argument('--replace', action='store_true', help='replace an override the plugin already has with a '
                                                            'fresh copy')
     ov.set_defaults(func=cmd_plugin_override)
@@ -505,14 +425,6 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument('--itm', action='store_true', help="also load its masters from the game's Data folder and "
                                                        'warn about overrides identical to the master (slower)')
     ch.set_defaults(func=cmd_plugin_check)
-
-    nf = sub.add_parser('nif', help='NIF models').add_subparsers(dest='cmd', required=True)
-    nd = nf.add_parser('dump', help='the scene tree: nodes, positions, collision, controllers, shapes with vertex '
-                                    'counts, layout and bounds')
-    nd.add_argument('path', help='a .nif file, or a Data-relative path (loose files only)')
-    nd.add_argument('--blocks', action='store_true', help='also list every block with its size')
-    nd.add_argument('--strings', action='store_true', help='also list the paths inside blocks (textures, materials)')
-    nd.set_defaults(func=cmd_nif_dump)
 
     gm = sub.add_parser('game', help='run the game to test a mod: launch, console, keys, screenshots, hang check '
                                      '(input goes to the game only when it is in front)'
@@ -539,38 +451,16 @@ def build_parser() -> argparse.ArgumentParser:
     for p_ in gm.choices.values():
         p_.set_defaults(func=cmd_game)
 
-    b = sub.add_parser('ba2', help='BA2 archives').add_subparsers(dest='cmd', required=True)
-    e = b.add_parser('extract')
-    e.add_argument('archive')
-    e.add_argument('patterns', nargs='+', help=r'glob(s) on archive paths, e.g. meshes\effects\laser*')
-    e.add_argument('--out', required=True)
-    e.set_defaults(func=cmd_ba2_extract)
-    bp = b.add_parser('pack', help='make a PC archive with Archive2, stamped so every game version reads it')
-    bp.add_argument('root', help='a folder laid out like Data (Scripts/, Meshes/, Textures/ ...)')
-    bp.add_argument('out', help='the archive, e.g. "dist/MyMod - Main.ba2"')
-    bp.add_argument('folders', nargs='*', help='folders of root to pack (default: all but Textures; '
-                                               'with --textures: Textures)')
-    bp.add_argument('--textures', action='store_true', help='a texture (DDS) archive: "MyMod - Textures.ba2"')
-    bp.add_argument('--keep-version', action='store_true', help="leave Archive2's version number (8: next-gen only)")
-    bp.set_defaults(func=cmd_ba2_pack)
-    bi = b.add_parser('info', help='version, kind, file count and texture tile modes (8 = PC layout)')
-    bi.add_argument('archive')
-    bi.add_argument('--files', action='store_true', help='list every file')
-    bi.set_defaults(func=cmd_ba2_info)
-
     pa = sub.add_parser('papyrus', help="compile Papyrus scripts with the Creation Kit's compiler"
                         ).add_subparsers(dest='cmd', required=True)
-    pc = pa.add_parser('compile', help='compile scripts against the vanilla sources (never the script extender '
-                                       "'s unless --f4se)")
+    pc = pa.add_parser('compile', help='compile scripts against the vanilla sources')
     pc.add_argument('source', help='the source root whose subfolders are namespaces (e.g. source/User)')
     pc.add_argument('scripts', nargs='*', help='script names with ":" namespaces, e.g. MyMod:MyScript '
                                                '(default: every .psc under source)')
     pc.add_argument('--out', required=True, help='where the .pex files go, e.g. data/Scripts')
     pc.add_argument('--import', dest='imports', action='append', default=[], metavar='DIR',
                     help='more source folders to compile against (before the vanilla ones)')
-    pc.add_argument('--debug', action='store_true', help='keep Debug calls (release builds strip them: in Fallout 4 all of them, Notification and MessageBox too)')
-    pc.add_argument('--f4se', action='store_true', help="compile against F4SE's script sources (the mod will "
-                                                        'need F4SE)')
+    pc.add_argument('--debug', action='store_true', help='compile without -optimize (a release build)')
     pc.set_defaults(func=cmd_papyrus_compile)
 
     k = sub.add_parser('ck', help='drive a running Creation Kit').add_subparsers(dest='cmd', required=True)
@@ -635,46 +525,7 @@ def build_parser() -> argparse.ArgumentParser:
     rn_.add_argument('--log', help='user log name (default: the namespace)')
     rn_.set_defaults(func=cmd_recorder)
 
-    xb = sub.add_parser('xbox', help="Xbox archives for Bethesda.net: stage files for the Creation Kit's Generate, "
-                                     'its import list, check what it made, unstage').add_subparsers(dest='cmd',
-                                                                                                   required=True)
-    xs = xb.add_parser('stage', help='copy ROOT into Data for Generate (recorded, refuses to overwrite) and write '
-                                     'the import list')
-    xa = xb.add_parser('achlist', help="write Generate's import list (the CK's format) for ROOT")
-    xa.add_argument('--out', required=True)
-    xc = xb.add_parser('check', help='check the _xbox archives: every file of ROOT, nothing else (vanilla scripts '
-                                     'Generate adds), textures tiled for Xbox')
-    xc.add_argument('--dir', help="folder holding the archives (default: the game's Data)")
-    xu = xb.add_parser('unstage', help='remove the staged files from Data and move the _xbox archives out')
-    xu.add_argument('--keep', help='where the _xbox archives go (default: work_dir/xbox/<plugin>)')
-    for p_ in (xs, xa, xc):
-        p_.add_argument('root', help="the mod's loose files laid out like Data (as in its PC archives)")
-    for p_ in (xs, xc, xu):
-        p_.add_argument('--plugin', required=True, help='the plugin the archives belong to, e.g. "My Mod.esp"')
-    for p_ in xb.choices.values():
-        p_.set_defaults(func=cmd_xbox)
-
-    rl = sub.add_parser('release', help='checks before a release: the game folder, the upload texts'
-                        ).add_subparsers(dest='cmd', required=True)
-    rd = rl.add_parser('data', help="is Data the release build: loose files, plugins, no test files, no Xbox "
-                                    'archives or staging left')
-    rd.add_argument('root', nargs='?', help="the release's loose files laid out like Data")
-    rd.add_argument('--plugin', action='append', default=[], metavar='PATH',
-                    help='a release plugin (e.g. dist/PC/MyMod.esp): its copy in Data must be identical')
-    rd.add_argument('--absent', action='append', default=[], metavar='NAME',
-                    help='a file that must not be in Data (a test plugin)')
-    rt = rl.add_parser('texts', help='upload texts: length limits (Bethesda.net 1,988 and 180, Nexus 255), and '
-                                     'numbers next to a phrase against the plugin')
-    rt.add_argument('files', nargs='+')
-    rt.add_argument('--limit', action='append', default=[], metavar='GLOB=N',
-                    help='a limit for files whose name matches GLOB (also: a name ending in _N)')
-    rt.add_argument('--plugin', help='the plugin to count in, for --count')
-    rt.add_argument('--count', action='append', default=[], metavar='KEY=SIG:FIELD:GLOB',
-                    help="e.g. \"Parryin'=OMOD:FULL:CLM: Parryin' (*\": numbers near KEY must be that count")
-    for p_ in rl.choices.values():
-        p_.set_defaults(func=cmd_release)
-
-    pl = sub.add_parser('papyrus-log', help="switch the game's Papyrus script log on/off (its custom ini, e.g. Fallout4Custom.ini)")
+    pl = sub.add_parser('papyrus-log', help="switch the game's Papyrus script log on/off (its custom ini, e.g. SkyrimCustom.ini)")
     pl.add_argument('state', nargs='?', choices=['on', 'off'], help='omit to show the current state')
     pl.set_defaults(func=cmd_papyrus_log)
     return ap

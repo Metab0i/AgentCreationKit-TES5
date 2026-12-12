@@ -83,7 +83,7 @@ class Watcher(unittest.TestCase):
     def test_bundled_rules_know_the_failed_save(self):
         from ack import win32
         from ack.xedit.dialogs import load_rules
-        text = r'Could not rename "D:\Data\Sandbox Room.esp" to "D:\Data\FO4Edit Backups\Sandbox Room.esp.backup.1".'
+        text = r'Could not rename "D:\Data\Skyrim Test.esp" to "D:\Data\SSEEdit Backups\Skyrim Test.esp.backup.1".'
         box = win32.Window(hwnd=1, pid=0, cls='#32770', title='Error', owner=0,
                            controls=[win32.Control(2, 'Static', text, True, True), win32.Control(3, 'Button', 'OK', True, True)])
         rule = next(r for r in load_rules() if r.matches(box))

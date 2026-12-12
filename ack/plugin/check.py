@@ -51,7 +51,7 @@ def _default_game() -> games.Game:
         from .. import config
         return config.load().game
     except SystemExit:
-        return games.GAMES['fo4']
+        return games.GAMES['sse']
 
 
 def check(path: str | Path, game: games.Game | None = None, expected_masters: list[str] | None = None,
@@ -155,8 +155,8 @@ def _check_masters(report, game, masters, expected, before) -> None:
         report.add('warning', f'official masters out of load order: {official}')
 
 
-# Navmeshes with this record flag are never in a navmesh index: Fallout4.esm has 95 of them and no indexed one has
-# it (all 7799 others are indexed).
+# Navmeshes with this record flag are never in a navmesh index (seen in Bethesda's own masters: none of those
+# records is indexed).
 NAVM_UNINDEXED = 0x80000000
 
 

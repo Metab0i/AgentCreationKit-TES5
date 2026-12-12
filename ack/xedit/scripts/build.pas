@@ -36,7 +36,7 @@
                                              "Array of Object" (VALUE: tokens separated by commas)
 
   Record tokens (SOURCE, BASE, values): @EDID (searched in every loaded plugin) or FILE:XXXXXX (an object ID in
-  that file, e.g. Fallout4.esm:01F4A5). Anything else in a VALUE is used as is.
+  that file, e.g. Skyrim.esm:0001F4A5). Anything else in a VALUE is used as is.
 }
 unit ACKBuild;
 

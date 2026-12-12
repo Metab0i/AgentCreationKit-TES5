@@ -37,7 +37,7 @@ The person you work for owns their PC, game install and mod. Nothing you do may 
 ## Skyrim Special Edition facts
 
 - Cell loads take one to two minutes; the render window title shows progress and the cell name.
-- The CK status bar shows the camera as `x, y, z (cell)` in part 2, without FO4's `cam:` prefix, and only after
+- The CK status bar shows the camera as `x, y, z (cell)` in part 2, without a `cam:` prefix, and only after
   a camera move; `camera`/`look` handle that. `look` aiming accuracy is untested: verify with `shot`.
 - Loading prints `Warning` dialogs (missing scripts from deployed mods, bad characters, textures). The daemon
   answers them; they are informational.
@@ -48,8 +48,9 @@ The person you work for owns their PC, game install and mod. Nothing you do may 
 
 ## Untested here
 
-Navmesh generation, creating a new cell, exterior/worldspace edits, Papyrus compile, BSA packing, launching the
-game to test, xEdit runs, model/texture work. Treat a first run as an experiment: read every output.
+Navmesh generation, creating a new cell, exterior/worldspace edits, Papyrus compile, launching the game to test,
+xEdit runs. Archives (BSA) and model/texture work are not implemented in this fork. Treat a first run as an
+experiment: read every output.
 
 ## When something fails
 

@@ -2,18 +2,18 @@
 
     from ack.plugin import Plugin
     from ack.plugin.edit import override
-    fo4 = Plugin.load(data / 'Fallout4.esm')
+    skyrim = Plugin.load(data / 'Skyrim.esm')
     mod = Plugin.load(data / 'MyMod.esp')
-    r = override(mod, fo4, 'Player_Default_MT')     # a copy of the master's record, now in MyMod.esp
-    ... change r's subrecords (r.set('SPED', ...)) ...
+    r = override(mod, skyrim, 'SomeRecordEDID')     # an EDID from Skyrim.esm; the copy is now in MyMod.esp
+    ... change r's subrecords (r.set('DATA', ...)) ...
     mod.save(data / 'MyMod.esp')
 
 What it keeps right, each from a hand-made override that got it wrong:
 - The record goes into its top group, which is made if the plugin has none, in the master's group order.
 - The file header's record count (HEDR) goes up by every record and group added. It is adjusted, not recounted:
-  Bethesda's own masters do not equal their records plus groups (Fallout4.esm counts 80,196 more).
+  Bethesda's own masters do not equal their records plus groups.
 - Form IDs inside a record point at files by their position in the master list. A copy is only correct when the
-  master's files sit at the same positions in the plugin's master list (Fallout4.esm first, then the DLC in the
+  master's files sit at the same positions in the plugin's master list (Skyrim.esm first, then the DLC in the
   master's own order); otherwise every reference inside it would point at the wrong file, so override() refuses
   and says to use xEdit (build.pas `override`), which renumbers them.
 - Only records that sit directly in a top group: not placed references, navmeshes, cells, worldspaces or
@@ -88,7 +88,7 @@ def _direct(master: Plugin, rec: Record) -> bool:
 
 def override(p: Plugin, master: Plugin, what: str | int, replace: bool = False) -> Record:
     """Copy a master's record into p as an override and return the copy (p's existing override if it has one,
-    unless replace). The master is the file the record comes from (Fallout4.esm, a DLC, another mod)."""
+    unless replace). The master is the file the record comes from (Skyrim.esm, a DLC, another mod)."""
     rec = find(master, what)
     if rec.sig in NESTED or not _direct(master, rec):
         raise EditError(f'{rec!r} is not directly in a top group (placed references, cells, navmeshes, dialogue): '

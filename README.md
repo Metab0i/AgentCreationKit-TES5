@@ -5,8 +5,8 @@ references, read the camera, save checked plugins — and let the agent read the
 cell, selection, camera, plugin on disk) instead of guessing from screenshots and timers.
 
 This is a fork of [IronAdamant/AgentCreationKit](https://github.com/IronAdamant/AgentCreationKit) (MIT), reworked
-and verified against TES5: Skyrim SE 1.7.104 and Creation Kit 1.7.99. The Fallout 4 profile and the upstream FO4
-tooling (BA2, Xbox, release checks) remain in the source but are not this fork's focus and are untested here.
+and verified against TES5: Skyrim SE 1.7.104 and Creation Kit 1.7.99. Fallout 4 support and the upstream FO4-only
+tools (BA2/Archive2, Xbox, release checks, NIF models) have been removed: `sse` is the only game profile.
 
 ## What is verified
 
@@ -16,8 +16,8 @@ tooling (BA2, Xbox, release checks) remain in the source but are not this fork's
 | Plugins | read, `info`, `dump`, `check` (masters, navmesh index, ESL light IDs, overrides); a CK-written plugin parses back with its exact reference transforms |
 | Live daemon | window events, `ck_state.json`, `ck_events.jsonl`, `ATTENTION` for unknown dialogs, blocking commands, launch/close lifecycle |
 
-Untested in this fork: navmesh generation, creating a new cell, exterior/worldspace edits, Papyrus compile, BSA
-packing, running the game to test, xEdit runs, model/texture work.
+Not implemented yet in this fork: archive packing (BSA), model/texture editing. Untested: navmesh generation,
+creating a new cell, exterior/worldspace edits, Papyrus compile, running the game to test, xEdit runs.
 
 ## Requirements
 
@@ -133,7 +133,8 @@ and (with `--overrides`) every base-game record the plugin changes.
 python -m unittest discover -s tests -t .
 ```
 
-57 tests pass; four that need game files skip without `ACK_GAME_DATA`.
+No game files are needed: the round-trip sample (`Skyrim.esm`) is skipped when the game is not installed
+(`ACK_GAME_DATA` overrides its folder).
 
 ## License and provenance
 

@@ -1,4 +1,4 @@
-"""Lossless reader/writer for Bethesda plugin files (Fallout 4 / Skyrim SE record format).
+"""Lossless reader/writer for Bethesda plugin files (Skyrim SE's TES5 record format).
 
 Design rule: anything not edited is written back byte-for-byte as it was read, including compressed
 record payloads and unknown header fields. A record is only rebuilt when its subrecords were changed.

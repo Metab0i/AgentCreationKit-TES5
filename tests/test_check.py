@@ -8,7 +8,7 @@ from ack import games
 from ack.plugin.check import NAVM_UNINDEXED, check
 from ack.plugin.records import FLAG_ESL, Group, Plugin, Record, Subrecord
 
-FO4 = games.GAMES['fo4']
+SSE = games.GAMES['sse']
 
 
 def record(sig, formid, subs, flags=0):
@@ -40,58 +40,59 @@ class CheckTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / plugin.name
             plugin.save(path)
-            return check(path, FO4, **kw)
+            return check(path, SSE, **kw)
 
     def errors(self, report):
         return [f.text for f in report.findings if f.level == 'error']
 
     def test_clean_light_plugin_with_navmesh(self):
-        p = make(['Fallout4.esm'], [record('NAVM', 0x01000801, []), navi(0x01000801, 0x0001F00D)])
+        p = make(['Skyrim.esm'], [record('NAVM', 0x01000801, []), navi(0x01000801, 0x0001F00D)])
         self.assertEqual(self.errors(self.run_check(p)), [])
 
     def test_navmesh_index_left_on_the_old_file_index(self):
         # the Sandbox Room crash: a master was added, the plugin's own index moved from 01 to 02, the NAVI did not
-        p = make(['Fallout4.esm', 'DLCRobot.esm'], [record('NAVM', 0x02000801, []), navi(0x01000801)])
+        p = make(['Skyrim.esm', 'Dragonborn.esm'], [record('NAVM', 0x02000801, []), navi(0x01000801)])
         errors = self.errors(self.run_check(p))
         self.assertTrue(any('no navmesh index entry: 02000801' in e for e in errors), errors)
 
     def test_index_entry_for_a_file_that_does_not_exist(self):
-        p = make(['Fallout4.esm'], [record('NAVM', 0x01000801, []), navi(0x01000801, 0x05000900)])
+        p = make(['Skyrim.esm'], [record('NAVM', 0x01000801, []), navi(0x01000801, 0x05000900)])
         self.assertTrue(any('no such file' in e for e in self.errors(self.run_check(p))))
 
     def test_unindexed_navmesh_flag_needs_no_entry(self):
-        p = make(['Fallout4.esm'], [record('NAVM', 0x01000801, [], NAVM_UNINDEXED), navi()])
+        p = make(['Skyrim.esm'], [record('NAVM', 0x01000801, [], NAVM_UNINDEXED), navi()])
         self.assertEqual(self.errors(self.run_check(p)), [])
 
     def test_new_navmesh_without_any_index(self):
-        p = make(['Fallout4.esm'], [record('NAVM', 0x01000801, [])])
+        p = make(['Skyrim.esm'], [record('NAVM', 0x01000801, [])])
         self.assertTrue(any('no navmesh index (NAVI)' in e for e in self.errors(self.run_check(p))))
 
     def test_master_added_since_before(self):
-        p = make(['Fallout4.esm', 'DLCCoast.esm'], [])
-        errors = self.errors(self.run_check(p, masters_before=['Fallout4.esm']))
-        self.assertTrue(any('masters added since before: DLCCoast.esm' in e for e in errors), errors)
+        p = make(['Skyrim.esm', 'HearthFires.esm'], [])
+        errors = self.errors(self.run_check(p, masters_before=['Skyrim.esm']))
+        self.assertTrue(any('masters added since before: HearthFires.esm' in e for e in errors), errors)
 
     def test_expected_masters(self):
-        p = make(['Fallout4.esm'], [])
-        self.assertEqual(self.errors(self.run_check(p, expected_masters=['Fallout4.esm'])), [])
-        self.assertTrue(self.errors(self.run_check(p, expected_masters=['Fallout4.esm', 'DLCRobot.esm'])))
+        p = make(['Skyrim.esm'], [])
+        self.assertEqual(self.errors(self.run_check(p, expected_masters=['Skyrim.esm'])), [])
+        self.assertTrue(self.errors(self.run_check(p, expected_masters=['Skyrim.esm', 'Dragonborn.esm'])))
 
     def test_light_range(self):
-        p = make(['Fallout4.esm'], [record('GLOB', 0x01001010, []), record('GLOB', 0x01000FFF, [])])
+        p = make(['Skyrim.esm'], [record('GLOB', 0x01001010, []), record('GLOB', 0x01000FFF, [])])
         errors = self.errors(self.run_check(p))
         self.assertTrue(any('1 record(s) outside the light range: GLOB 1010' in e for e in errors), errors)
-        # before HEDR 1.0 a Fallout 4 light plugin starts at 0x800
-        low = make(['Fallout4.esm'], [record('GLOB', 0x01000500, [])], hedr_version=0.95)
+        # before HEDR 1.71 a Skyrim light plugin starts at 0x800; 1.71 opens 0x001-0xFFF
+        low = make(['Skyrim.esm'], [record('GLOB', 0x01000500, [])], hedr_version=1.70)
         self.assertTrue(self.errors(self.run_check(low)))
-        self.assertEqual(self.errors(self.run_check(make(['Fallout4.esm'], [record('GLOB', 0x01000500, [])]))), [])
+        ext = make(['Skyrim.esm'], [record('GLOB', 0x01000500, [])], hedr_version=1.71)
+        self.assertEqual(self.errors(self.run_check(ext)), [])
 
     def test_regular_plugin_has_no_light_range(self):
-        p = make(['Fallout4.esm'], [record('GLOB', 0x01123456, [])], esl=False)
+        p = make(['Skyrim.esm'], [record('GLOB', 0x01123456, [])], esl=False)
         self.assertEqual(self.errors(self.run_check(p)), [])
 
     def test_next_object_id_past_the_range_is_a_warning(self):
-        report = self.run_check(make(['Fallout4.esm'], [], next_id=0x1732))
+        report = self.run_check(make(['Skyrim.esm'], [], next_id=0x1732))
         self.assertTrue(report.ok)
         self.assertTrue(any(f.level == 'warning' and '1732' in f.text for f in report.findings))
 
@@ -99,7 +100,7 @@ class CheckTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'Broken.esp'
             path.write_bytes(b'not a plugin')
-            self.assertFalse(check(path, FO4).ok)
+            self.assertFalse(check(path, SSE).ok)
 
 
 if __name__ == '__main__':

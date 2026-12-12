@@ -4,7 +4,7 @@
 2. Write a plugin list so xEdit loads exactly the target and its masters (-P:), never the user's plugins.txt.
 3. Launch xEdit with -autoload -script -autoexit and watch its windows with an allowlist DialogWatcher.
 4. When the script writes DONE.txt: save runs close xEdit normally, which makes it save changed plugins
-   (in script mode it does so without asking, keeping a copy in Data/FO4Edit Backups); read-only runs
+   (in script mode it does so without asking, keeping a copy in Data/SSEEdit Backups); read-only runs
    terminate it, which can never write anything.
 5. Return a report: outcome, dialogs acted on, unknown dialogs captured (with screenshots), output files.
 

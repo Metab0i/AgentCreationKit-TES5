@@ -7,7 +7,7 @@ commands, press keys, take screenshots, notice a hang, and quit.
     python -m ack game status                      # running? drawing? hung?
     python -m ack game quit
 
-What was learned driving Fallout 4 for Sandbox Room:
+What was learned driving the game:
 - Through MO2, "ModOrganizer.exe run <loader>" only returns when the game exits: launch starts it detached.
 - The game reads keys as scan codes (DirectInput): virtual-key input is lost. Console text goes in as Unicode
   characters. Input goes to whatever is in front, so every key first checks the game is the foreground window

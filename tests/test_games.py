@@ -10,9 +10,7 @@ from ack.ck import lifecycle
 
 class GamesTest(unittest.TestCase):
     def test_light_range_by_header_version(self):
-        fo4, sse = games.GAMES['fo4'], games.GAMES['sse']
-        self.assertEqual(fo4.light_range(1.0), (0x001, 0xFFF))
-        self.assertEqual(fo4.light_range(0.95), (0x800, 0xFFF))
+        sse = games.GAMES['sse']
         self.assertEqual(sse.light_range(1.70), (0x800, 0xFFF))
         self.assertEqual(sse.light_range(1.71), (0x001, 0xFFF))
 
@@ -30,7 +28,7 @@ class SaveBlockerTest(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.cfg = config.Config(Path('C:/Game'), Path('C:/xEdit/FO4Edit.exe'), Path(self.dir.name))
+        self.cfg = config.Config(Path('C:/Game'), Path('C:/xEdit/xTESEdit64.exe'), Path(self.dir.name))
 
     def tearDown(self):
         self.dir.cleanup()

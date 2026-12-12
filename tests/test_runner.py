@@ -12,8 +12,8 @@ from ack.xedit.runner import _move_unsaved
 
 
 def _cfg(root: Path) -> config.Config:
-    return config.Config(game_dir=root / 'game', xedit_exe=root / 'xedit' / 'FO4Edit.exe', work_dir=root / 'runs',
-                         game=games.GAMES['fo4'])
+    return config.Config(game_dir=root / 'game', xedit_exe=root / 'xedit' / 'xTESEdit64.exe', work_dir=root / 'runs',
+                         game=games.GAMES['sse'])
 
 
 class Unsaved(unittest.TestCase):
@@ -41,9 +41,9 @@ class GameRunning(unittest.TestCase):
     def test_saving_is_refused_while_the_game_runs(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = _cfg(Path(d))
-            with mock.patch.object(lifecycle.win32, 'pids_of', side_effect=lambda exe: [42] if exe == 'Fallout4.exe' else []):
+            with mock.patch.object(lifecycle.win32, 'pids_of', side_effect=lambda exe: [42] if exe == 'SkyrimSE.exe' else []):
                 why = lifecycle.save_blocker(['My Mod.esp'], cfg)
-            self.assertIn('Fallout 4 is running', why)
+            self.assertIn('Skyrim Special Edition is running', why)
 
     def test_nothing_running_nothing_refused(self):
         with tempfile.TemporaryDirectory() as d:

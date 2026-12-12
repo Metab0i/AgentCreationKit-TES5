@@ -1,11 +1,11 @@
-"""Drive a running Creation Kit (Fallout 4) the way a level designer would.
+"""Drive a running Creation Kit (Skyrim Special Edition) the way a level designer would.
 
 Two kinds of control are used:
 - Window messages (menu commands, list views, buttons). These work in the background.
 - Real input (ack.ck.inputs) for the render window and for dialogs that ignore text set by message. These need
   the Creation Kit in the foreground: call focus() first, and only when nobody is using the PC.
 
-Findings this is built on (FO4 CK, Windows 11, 120 dpi):
+Findings this is built on (Skyrim SE CK, Windows 11, 125% display):
 - The CK is not DPI-aware: coordinates posted to its windows are scaled by 96/dpi, so they are multiplied by
   dpi_scale before posting. This process makes itself DPI-aware so screen coordinates are real pixels.
 - File > Data opens hidden; ticking a plugin is a double-click on its row, and a row's image index tells
@@ -336,8 +336,8 @@ class CreationKit:
     def status(self) -> Status:
         sb = [c for c in win32.child_controls(self.main) if c.cls == 'msctls_statusbar32'][0].hwnd
         parts = self.remote.status_parts(sb)
-        # Fallout 4 prefixes the camera with "cam: " in part 1; the Skyrim CK 2.0 writes "x, y, z (cell) [Snap
-        # units: N] [Global]" into part 2 and only after a camera move, so search the parts instead of fixing one.
+        # The Skyrim CK writes "x, y, z (cell) [Snap units: N] [Global]" into part 2, and only after a camera
+        # move, so search the parts instead of fixing one.
         cam, cell = None, ''
         for part in parts[1:]:
             m = re.match(r'(?:cam: )?(-?[\d.]+), (-?[\d.]+), (-?[\d.]+) \(([^)]*)\)', part.strip())
@@ -567,7 +567,7 @@ class CreationKit:
             end = time.time() + 5
             while time.time() < end:
                 sel = self.status().selection
-                # Skyrim's CK shows the editor ID alone, where Fallout 4's adds " <base> (FORMID)"
+                # The Cell View row can show a base-object name; the selection text carries the editor ID
                 if (sel == editor_id or sel.startswith(editor_id + ' ') or sel == fid
                         or sel.endswith(f'({fid})')):
                     time.sleep(0.5)  # let the camera arrive
@@ -843,8 +843,8 @@ class CreationKit:
         self._nudge()
         cam = self.status().camera
         if cam is None:
-            # The readout appears after a camera move: the FO4 CK wants real input over the render window, the
-            # Skyrim CK wants a camera operation. A tiny pan there and back wakes either without moving the view.
+            # The readout appears after a camera operation: a tiny pan there and back wakes it without moving
+            # the view.
             self.focus()
             self.pan(4, 0)
             self.pan(-4, 0)

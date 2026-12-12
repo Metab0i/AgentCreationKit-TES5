@@ -153,7 +153,7 @@ def _creation_kit(r: Report, cfg: config.Config) -> None:
     g = cfg.game
     ck = cfg.game_dir / g.ck_exe
     if not ck.exists():
-        r.warn(f'no Creation Kit ({ck})', 'ack ck, papyrus and ba2 pack need it: install it from Steam')
+        r.warn(f'no Creation Kit ({ck})', 'ack ck and papyrus need it: install it from Steam')
         return
     game_v, ck_v = win32.file_version(cfg.game_dir / g.exe), win32.file_version(ck)
     r.ok(f'Creation Kit {ck_v or ""}')
@@ -169,16 +169,9 @@ def _creation_kit(r: Report, cfg: config.Config) -> None:
             r.warn('no Papyrus compiler', 'it comes with the Creation Kit')
         elif not flags.exists():
             r.warn(f'vanilla script sources not unpacked ({flags.parent})',
-                   'start the Creation Kit once: it unpacks them (Base.zip); ack papyrus compile needs them')
+                   'start the Creation Kit once: it unpacks them (Scripts.zip); ack papyrus compile needs them')
         else:
             r.ok(f'Papyrus compiler and vanilla sources ({flags.parent})')
-        f4se = cfg.data_path('Scripts/Source/F4SE.psc')
-        if g.key == 'fo4' and f4se.exists():
-            r.ok('F4SE script sources found (used only with ack papyrus compile --f4se)')
-    if g.ba2_version is not None:
-        a2 = cfg.game_dir / 'Tools' / 'Archive2' / 'Archive2.exe'
-        (r.ok if a2.exists() else r.warn)('Archive2' + ('' if a2.exists() else ' missing: ack ba2 pack needs it '
-                                                                               '(it comes with the Creation Kit)'))
     from .ck import session  # noqa: F401  (makes this process DPI-aware, as ack ck is: real pixels)
     dpi = win32.ctypes.windll.user32.GetDpiForSystem() if hasattr(win32.ctypes.windll.user32, 'GetDpiForSystem') else 96
     sm = win32.ctypes.windll.user32.GetSystemMetrics

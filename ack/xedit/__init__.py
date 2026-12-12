@@ -1,1 +1,1 @@
-"""Unattended FO4Edit/xEdit runs with allowlisted dialog handling."""
+"""Unattended xEdit runs with allowlisted dialog handling."""

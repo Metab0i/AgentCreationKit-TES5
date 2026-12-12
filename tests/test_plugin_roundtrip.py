@@ -6,8 +6,8 @@ from pathlib import Path
 
 from ack.plugin import Plugin
 
-DATA = Path(os.environ.get('ACK_GAME_DATA', 'D:/Steam/steamapps/common/Fallout 4/Data'))
-SAMPLES = ['Fallout4.esm', 'Custom Legendary Modifications Remade.esp', 'DLCRobot.esm', 'DLCCoast.esm']
+DATA = Path(os.environ.get('ACK_GAME_DATA', 'D:/Steam/steamapps/common/Skyrim Special Edition/Data'))
+SAMPLES = ['Skyrim.esm']
 
 
 def available():
